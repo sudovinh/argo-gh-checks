@@ -50,12 +50,12 @@ for i in 0 1 2; do
   repo=$(yq -N ".repos[$i].repo" "$values")
   s=$(yq -N 'select(.kind == "Sensor") | select(.spec.triggers[0].template.argoWorkflow.source.resource.spec.arguments.parameters[0].value == "'"$repo"'") | .metadata.name' "$out")
   t=$(sensor "$s" | yq -N '.spec.triggers[0].template.name')
-  eq "$repo: commands decode to the values, byte for byte" \
-    "$(param "$s" "$t" checks | yq -N -p json '.[].command_b64 | @base64d')" \
+  eq "$repo: commands reach the Workflow byte for byte" \
+    "$(param "$s" "$t" checks | yq -N -p json '.[].command')" \
     "$(yq -N ".repos[$i].checks[].command" "$values")"
 done
 eq "checks list carries timeout and memory when set" \
-  "$(param example-org-infra-tf-checks checks-pr checks | yq -N -p json -o json -I0 '.[1] | del(.command_b64)')" \
+  "$(param example-org-infra-tf-checks checks-pr checks | yq -N -p json -o json -I0 '.[1] | del(.command)')" \
   '{"memory":"2Gi","name":"quotes","timeout":"20m"}'
 eq "template defaults come from checkDefaults" \
   "$(yq -N 'select(.metadata.name == "repo-checks") | .spec.templates[0].steps[2][0].arguments.parameters[] | select(.name == "timeout") | .value' "$out")" \
@@ -64,17 +64,23 @@ eq "template defaults come from checkDefaults" \
 echo "per-trigger options"
 eq "badge off on PRs" "$(param example-org-infra-tf-checks checks-pr badge)" "false"
 eq "badge on for pushes" "$(param example-org-infra-tf-checks checks-push badge)" "true"
-eq "afterSuccess not on PRs" "$(param app-checks checks-pr after_success_b64)" ""
-eq "afterSuccess on pushes" "$(param app-checks checks-push after_success_b64 | base64 -d)" 'scripts/release.sh "patch"'
+eq "afterSuccess not on PRs" "$(param app-checks checks-pr after_success)" ""
+eq "afterSuccess on pushes" "$(param app-checks checks-push after_success)" 'scripts/release.sh "patch"'
 eq "PR clone depth" "$(param app-checks checks-pr clone_depth)" "1"
 eq "afterSuccess clone depth on pushes" "$(param app-checks checks-push clone_depth)" "0"
 eq "context override" "$(param app-checks checks-pr context)" "ci/app"
 eq "context default" "$(param example-org-infra-tf-checks checks-pr context)" "argo-gh-checks"
-eq "repo env travels as base64 lines" "$(param example-org-infra-tf-checks checks-pr env_b64 | base64 -d)" "TF_DATA_DIR=/tmp/tf-data"
+eq "repo env travels as NAME=value lines" "$(param example-org-infra-tf-checks checks-pr env)" "TF_DATA_DIR=/tmp/tf-data"
+eq "commands are encoded in the workflow, from the raw parameter" \
+  "$(wt repo-checks | yq '.spec.templates[0].steps[2][0].arguments.parameters[] | select(.name == "command_b64") | .value')" \
+  "{{=sprig.b64enc(jsonpath(workflow.parameters.checks, '\$[?(@.name==\"' + item.name + '\")].command')[0])}}"
+eq "no step splices an item command into a pod" "$(grep -c 'item\.command}}' "$out" || true)" "0"
 eq "push-only repo has no PR trigger" "$(sensor example-org-push-only-checks | yq -N '[.spec.triggers[].template.name] | join(",")')" "checks-push"
-eq "status links to the UI, trailing slash trimmed" \
+eq "status links to the UI" \
   "$(yq -N 'select(.metadata.name == "ci-lib") | .spec.templates[] | select(.name == "github-status") | .container.env[] | select(.name == "WF_URL") | .value' "$out")" \
-  "https://workflows.example.com/workflows/{{workflow.namespace}}/{{workflow.name}}"
+  '$(UI_BASE_URL)/workflows/{{workflow.namespace}}/{{workflow.name}}'
+eq "UI base URL in the ConfigMap, trailing slash trimmed" \
+  "$(yq -N 'select(.kind == "ConfigMap") | .data.workflowsUiBaseUrl' "$out")" "https://workflows.example.com"
 
 echo "token exposure"
 eq "check pods mount no token" \
@@ -90,7 +96,7 @@ eq "EventSource takes push and pull_request" "$(printf '%s' "$es" | yq -N '.spec
 echo "default owners"
 eq "owners default to the repos' owners" \
   "$(helm template t "$chart" --set 'repos[0].repo=a-org/x,repos[0].image=i,repos[0].checks[0].name=c,repos[0].checks[0].command=true' --set-string x=1 \
-     | yq -N 'select(.metadata.name == "ci-lib") | .spec.templates[0].container.env[] | select(.name == "ALLOWED_OWNERS") | .value')" "a-org"
+     | yq -N 'select(.kind == "ConfigMap") | .data.allowedOwners')" "a-org"
 
 echo "refused values"
 # refuses <label> <message substring> <--set args...>

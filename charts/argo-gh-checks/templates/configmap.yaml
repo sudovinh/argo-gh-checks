@@ -1,0 +1,17 @@
+# Settings the step pods read as env vars. A change applies to the next
+# run: every run starts new pods.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.configMapName }}
+  namespace: {{ include "agc.namespace" . }}
+  labels:
+    {{- include "agc.labels" . | nindent 4 }}
+data:
+  # Space-separated GitHub owners the token may be sent to.
+  allowedOwners: {{ include "agc.owners" . | quote }}
+  # Argo Workflows UI, no trailing slash. Empty = statuses carry no link.
+  workflowsUiBaseUrl: {{ trimSuffix "/" .Values.workflowsUiBaseUrl | quote }}
+  # Identity for commits the pipeline makes (the badge branch).
+  gitUserName: {{ .Values.gitUser.name | quote }}
+  gitUserEmail: {{ .Values.gitUser.email | quote }}

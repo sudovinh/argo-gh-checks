@@ -28,6 +28,28 @@ metadata:
     helm.sh/chart: argo-gh-checks-0.1.0
 automountServiceAccountToken: true
 ---
+# Source: argo-gh-checks/templates/configmap.yaml
+# Settings the step pods read as env vars. A change applies to the next
+# run: every run starts new pods.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argo-gh-checks-config
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+    app.kubernetes.io/instance: t
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: argo-gh-checks-0.1.0
+data:
+  # Space-separated GitHub owners the token may be sent to.
+  allowedOwners: "example-org"
+  # Argo Workflows UI, no trailing slash. Empty = statuses carry no link.
+  workflowsUiBaseUrl: "https://workflows.example.com"
+  # Identity for commits the pipeline makes (the badge branch).
+  gitUserName: "argo-gh-checks"
+  gitUserEmail: "argo-gh-checks@users.noreply.github.com"
+---
 # Source: argo-gh-checks/templates/rbac.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -195,19 +217,17 @@ spec:
                       value: overridden-by-parameters
                     - name: image
                       value: "registry.example.com/ci/go-node-chromium-ci:1.0.0"
-                    # Commands are base64 (docs/design.md); decode with
-                    # yq '.[].command_b64 | @base64d'.
                     - name: checks
-                      value: '[{"command_b64":"Y2Qgc2VydmVyICYmIHRlc3QgLXogIiQoZ29mbXQgLWwgLikiICYmIGdvIHZldCAuLy4uLiAmJiBnbyB0ZXN0IC1yYWNlIC1zaG9ydCAuLy4uLg==","memory":"3Gi","name":"server","timeout":"20m"},{"command_b64":"Y2Qgc2VydmVyICYmIEhPTUU9L2hvbWUvY2kgdGluaSAtcyAtLSBnbyB0ZXN0IC1yYWNlIC4vLi4u","memory":"4Gi","name":"browser","timeout":"30m"},{"command_b64":"Y2Qgc2VydmVyL3dlYiAmJiBucG0gY2kgJiYgbnBtIHJ1biBidWlsZCAmJiBucG0gdGVzdA==","memory":"2Gi","name":"web"},{"command_b64":"c2NyaXB0cy9jaS90YWctcmVsZWFzZV90ZXN0LnNo","name":"scripts"}]'
+                      value: "[{\"command\":\"cd server \\u0026\\u0026 test -z \\\"$(gofmt -l .)\\\" \\u0026\\u0026 go vet ./... \\u0026\\u0026 go test -race -short ./...\",\"memory\":\"3Gi\",\"name\":\"server\",\"timeout\":\"20m\"},{\"command\":\"cd server \\u0026\\u0026 HOME=/home/ci tini -s -- go test -race ./...\",\"memory\":\"4Gi\",\"name\":\"browser\",\"timeout\":\"30m\"},{\"command\":\"cd server/web \\u0026\\u0026 npm ci \\u0026\\u0026 npm run build \\u0026\\u0026 npm test\",\"memory\":\"2Gi\",\"name\":\"web\"},{\"command\":\"scripts/ci/tag-release_test.sh\",\"name\":\"scripts\"}]"
                     - name: context
                       value: "argo-gh-checks"
                     - name: badge
                       value: "false"
                     - name: clone_depth
                       value: "1"
-                    - name: after_success_b64
+                    - name: after_success
                       value: ""
-                    - name: env_b64
+                    - name: env
                       value: ""
           parameters:
             - src:
@@ -242,19 +262,17 @@ spec:
                       value: overridden-by-parameters
                     - name: image
                       value: "registry.example.com/ci/go-node-chromium-ci:1.0.0"
-                    # Commands are base64 (docs/design.md); decode with
-                    # yq '.[].command_b64 | @base64d'.
                     - name: checks
-                      value: '[{"command_b64":"Y2Qgc2VydmVyICYmIHRlc3QgLXogIiQoZ29mbXQgLWwgLikiICYmIGdvIHZldCAuLy4uLiAmJiBnbyB0ZXN0IC1yYWNlIC1zaG9ydCAuLy4uLg==","memory":"3Gi","name":"server","timeout":"20m"},{"command_b64":"Y2Qgc2VydmVyICYmIEhPTUU9L2hvbWUvY2kgdGluaSAtcyAtLSBnbyB0ZXN0IC1yYWNlIC4vLi4u","memory":"4Gi","name":"browser","timeout":"30m"},{"command_b64":"Y2Qgc2VydmVyL3dlYiAmJiBucG0gY2kgJiYgbnBtIHJ1biBidWlsZCAmJiBucG0gdGVzdA==","memory":"2Gi","name":"web"},{"command_b64":"c2NyaXB0cy9jaS90YWctcmVsZWFzZV90ZXN0LnNo","name":"scripts"}]'
+                      value: "[{\"command\":\"cd server \\u0026\\u0026 test -z \\\"$(gofmt -l .)\\\" \\u0026\\u0026 go vet ./... \\u0026\\u0026 go test -race -short ./...\",\"memory\":\"3Gi\",\"name\":\"server\",\"timeout\":\"20m\"},{\"command\":\"cd server \\u0026\\u0026 HOME=/home/ci tini -s -- go test -race ./...\",\"memory\":\"4Gi\",\"name\":\"browser\",\"timeout\":\"30m\"},{\"command\":\"cd server/web \\u0026\\u0026 npm ci \\u0026\\u0026 npm run build \\u0026\\u0026 npm test\",\"memory\":\"2Gi\",\"name\":\"web\"},{\"command\":\"scripts/ci/tag-release_test.sh\",\"name\":\"scripts\"}]"
                     - name: context
                       value: "argo-gh-checks"
                     - name: badge
                       value: "false"
                     - name: clone_depth
                       value: "0"
-                    - name: after_success_b64
-                      value: "c2NyaXB0cy9jaS90YWctcmVsZWFzZS5zaA=="
-                    - name: env_b64
+                    - name: after_success
+                      value: "scripts/ci/tag-release.sh"
+                    - name: env
                       value: ""
           parameters:
             - src:
@@ -292,7 +310,10 @@ spec:
         image: alpine/git:v2.54.1
         env:
           - name: ALLOWED_OWNERS
-            value: "example-org"
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: allowedOwners
           - name: TOKEN_FILE
             value: /gh/token
           - name: WORK_DIR
@@ -425,7 +446,10 @@ spec:
         image: curlimages/curl:8.23.0
         env:
           - name: ALLOWED_OWNERS
-            value: "example-org"
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: allowedOwners
           - name: TOKEN_FILE
             value: /gh/token
           - name: WORK_DIR
@@ -442,8 +466,15 @@ spec:
             value: "{{inputs.parameters.context}}"
           - name: DESCRIPTION
             value: "{{inputs.parameters.description}}"
+          # Kubernetes expands $(UI_BASE_URL); with no base URL the value
+          # starts with "/" and the script posts no link.
+          - name: UI_BASE_URL
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: workflowsUiBaseUrl
           - name: WF_URL
-            value: "https://workflows.example.com/workflows/{{workflow.namespace}}/{{workflow.name}}"
+            value: "$(UI_BASE_URL)/workflows/{{workflow.namespace}}/{{workflow.name}}"
         command: [sh, -c]
         args:
           - |
@@ -536,6 +567,8 @@ spec:
             for v in "$CONTEXT" "$DESCRIPTION"; do
               case "$v" in *[!A-Za-z0-9\ ./:_-]*|"") die "bad context/description";; esac
             done
+            # No UI base URL configured: the value is just the path.
+            case "$WF_URL" in /*) WF_URL="" ;; esac
             if [ -n "$WF_URL" ]; then
               case "$WF_URL" in https://*|http://*) ;; *) die "bad workflow url";; esac
               case "$WF_URL" in *[!A-Za-z0-9./:_-]*) die "bad workflow url";; esac
@@ -581,7 +614,10 @@ spec:
         workingDir: /tmp
         env:
           - name: ALLOWED_OWNERS
-            value: "example-org"
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: allowedOwners
           - name: TOKEN_FILE
             value: /gh/token
           - name: WORK_DIR
@@ -601,9 +637,15 @@ spec:
           - name: WF_NAME
             value: "{{workflow.name}}"
           - name: GIT_USER_NAME
-            value: "argo-gh-checks"
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: gitUserName
           - name: GIT_USER_EMAIL
-            value: "argo-gh-checks@users.noreply.github.com"
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: gitUserEmail
         command: [sh, -c]
         args:
           - |
@@ -727,9 +769,9 @@ spec:
 # Generic repo checks: commit status `pending`, clone at the sha, run every
 # entry of `checks` in parallel in `image`, optionally run `after_success`
 # once they all pass, then post success/failure (and the badge if `badge` is
-# "true") from the exit handler. Submitted by a Sensor from this chart, or by
-# hand (docs/runbook.md). `checks`, `image` and `after_success_b64` are
-# trusted config; only `sha` comes from the webhook. Only the after-success
+# "true") from the exit handler. Submitted by a Sensor, or by hand
+# (docs/runbook.md). `checks`, `image` and `after_success` are trusted
+# config; only `sha` comes from the webhook. Only the after-success
 # pod mounts the GitHub token; check pods run the repo's code and never do.
 apiVersion: argoproj.io/v1alpha1
 kind: WorkflowTemplate
@@ -756,9 +798,8 @@ spec:
       - name: repo
       - name: sha
       - name: image
-      # JSON list of {"name", "command_b64"} plus optional "timeout" and
-      # "memory" (limit). "command" (plain) works for hand-submitted runs
-      # whose commands have no double quotes; see docs/design.md.
+      # JSON list of {"name", "command"} plus optional "timeout" and
+      # "memory" (limit). Names must be unique: [a-z0-9-].
       - name: checks
       - name: context
         value: "argo-gh-checks"
@@ -767,13 +808,13 @@ spec:
       # 0 = full history and all tags.
       - name: clone_depth
         value: "1"
-      # Base64 command run once after every check passed. Empty = skipped;
-      # a failure fails the run.
-      - name: after_success_b64
+      # Command run once after every check passed. Empty = skipped; a
+      # failure fails the run.
+      - name: after_success
         value: ""
-      # Base64 of NAME=value lines, exported in check and after-success
-      # pods. The template is shared, so per-repo env travels here.
-      - name: env_b64
+      # NAME=value lines, exported in check and after-success pods. The
+      # template is shared, so per-repo env travels here.
+      - name: env
         value: ""
   # Node-local RWO storage binds on first use, so every pod of the run lands
   # on the node that ran the clone.
@@ -823,7 +864,10 @@ spec:
                 - name: depth
                   value: "{{workflow.parameters.clone_depth}}"
         # Optional item fields use expressions: a plain {{item.x}} for a
-        # key the item lacks fails the step.
+        # key the item lacks fails the step. Commands and env are base64-
+        # encoded here, from the raw parameters, so no escaping layer between
+        # this step and bash can change them: a spliced item command
+        # arrives with its double quotes escaped (docs/design.md).
         - - name: check
             template: check
             withParam: "{{workflow.parameters.checks}}"
@@ -832,9 +876,10 @@ spec:
                 - name: name
                   value: "{{item.name}}"
                 - name: command_b64
-                  value: "{{=item.command_b64 ?? ''}}"
-                - name: command
-                  value: "{{=item.command ?? ''}}"
+                  value: >-
+                    {{=sprig.b64enc(jsonpath(workflow.parameters.checks, '$[?(@.name=="' + item.name + '")].command')[0])}}
+                - name: env_b64
+                  value: "{{=sprig.b64enc(workflow.parameters.env)}}"
                 - name: timeout
                   value: "{{=item.timeout ?? '15m'}}"
                 - name: memory
@@ -842,7 +887,7 @@ spec:
         # An expression, so the command is never spliced into `when` text.
         - - name: after-success
             template: after-success
-            when: "{{=workflow.parameters.after_success_b64 != ''}}"
+            when: "{{=workflow.parameters.after_success != ''}}"
             arguments:
               parameters:
                 - name: repo
@@ -850,7 +895,9 @@ spec:
                 - name: sha
                   value: "{{workflow.parameters.sha}}"
                 - name: command_b64
-                  value: "{{workflow.parameters.after_success_b64}}"
+                  value: "{{=sprig.b64enc(workflow.parameters.after_success)}}"
+                - name: env_b64
+                  value: "{{=sprig.b64enc(workflow.parameters.env)}}"
 
     # The command reaches the pod as an env var, not template text.
     - name: check
@@ -858,7 +905,7 @@ spec:
         parameters:
           - name: name
           - name: command_b64
-          - name: command
+          - name: env_b64
           - name: timeout
           - name: memory
       timeout: "{{inputs.parameters.timeout}}"
@@ -871,7 +918,7 @@ spec:
           - name: COMMAND_B64
             value: "{{inputs.parameters.command_b64}}"
           - name: COMMAND
-            value: "{{inputs.parameters.command}}"
+            value: ""
           - name: WORK_DIR
             value: /work
           - name: RUN_DIR
@@ -879,7 +926,7 @@ spec:
           - name: HOME
             value: /tmp
           - name: ENV_B64
-            value: "{{workflow.parameters.env_b64}}"
+            value: "{{inputs.parameters.env_b64}}"
         command: [sh, -c]
         args:
           - |
@@ -978,6 +1025,7 @@ spec:
           - name: repo
           - name: sha
           - name: command_b64
+          - name: env_b64
       synchronization:
         mutexes:
           - name: "repo-checks-after-success-{{=sprig.replace('/', '.', inputs.parameters.repo)}}"
@@ -985,7 +1033,10 @@ spec:
         image: "{{workflow.parameters.image}}"
         env:
           - name: ALLOWED_OWNERS
-            value: "example-org"
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: allowedOwners
           - name: TOKEN_FILE
             value: /gh/token
           - name: WORK_DIR
@@ -1001,7 +1052,7 @@ spec:
           - name: COMMAND
             value: ""
           - name: ENV_B64
-            value: "{{workflow.parameters.env_b64}}"
+            value: "{{inputs.parameters.env_b64}}"
         command: [sh, -c]
         args:
           - |

@@ -1,12 +1,12 @@
-# Offline tests: no cluster. Needs helm 3, yq v4, jq, bash; shellcheck is
-# used when installed.
+# Offline tests: no cluster. Needs helm 3, yq v4, jq, bash; shellcheck and
+# kubectl (for the Kustomize example) are used when installed.
 .DEFAULT_GOAL := test
 CHART := charts/argo-gh-checks
 SHELL := bash
 
-.PHONY: test lint shellcheck render scripts filters golden-check golden
+.PHONY: test lint shellcheck render scripts filters golden-check golden manifests-check manifests
 
-test: lint shellcheck render scripts filters golden-check ## Run every test
+test: lint shellcheck render scripts filters golden-check manifests-check ## Run every test
 
 lint: ## helm lint with each example
 	helm lint --strict $(CHART) -f tests/values/test.yaml
@@ -34,3 +34,9 @@ golden-check: ## Rendered output matches tests/golden
 
 golden: ## Regenerate tests/golden after an intended change
 	tests/golden.sh --update
+
+manifests-check: ## manifests/ and the Kustomize example match the chart
+	tests/manifests.sh
+
+manifests: ## Regenerate manifests/ and examples/kustomize/sensor.yaml
+	tests/manifests.sh --update

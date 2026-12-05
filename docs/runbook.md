@@ -18,6 +18,11 @@ Commands assume the namespace `ci` and the default names in `values.yaml`.
    public HTTPS URL.
 4. `helm upgrade --install argo-gh-checks charts/argo-gh-checks -n ci -f my-values.yaml`
 
+With Kustomize, steps 1 to 3 are the same; then build an overlay like
+`examples/kustomize/` and patch `allowedOwners` in the
+`argo-gh-checks-config` ConfigMap. Where this runbook says "values", edit
+that ConfigMap or your Sensor.
+
 ## Onboard a repo
 
 1. Build a tools image with everything the checks need, runnable as uid
@@ -34,8 +39,8 @@ Commands assume the namespace `ci` and the default names in `values.yaml`.
 
 ## Verify a new install
 
-The command encoding is tested offline only. On first install, check in the
-cluster:
+The command encoding happens in the workflow controller, which the offline
+tests cannot run. On first install, check in the cluster:
 
 1. A check whose command contains double quotes, `$(...)` and single quotes
    (the `quotes` check in `tests/values/test.yaml`) prints exactly that
@@ -43,17 +48,17 @@ cluster:
 2. The `timeout` and `memory` defaults apply to a check that sets neither:
    `kubectl get pod -o yaml` shows the memory limit, and the node's
    `timeout` matches.
-3. A hand-submitted run with a plain `command` (no `command_b64`) runs it.
+3. A hand-submitted run with the same command runs it.
 4. A push run with `afterSuccess` runs it once, after all checks, and a PR
    run does not.
-5. `env_b64` values appear in the check pod's environment.
+5. `env` values appear in the check pod's environment.
 6. The status links to the run when `workflowsUiBaseUrl` is set.
 7. A PR from a fork starts no Workflow (Sensor logs show the filter drop).
 
 ## Run checks by hand
 
 After an outage, or to re-run a commit. This takes the checks from the
-rendered Sensor, so the commands stay encoded:
+rendered Sensor:
 
 ```sh
 checks=$(helm template argo-gh-checks charts/argo-gh-checks -f my-values.yaml \
@@ -65,15 +70,14 @@ argo submit -n ci --from workflowtemplate/repo-checks \
   -p image=registry.example.com/ci/infra-ci:1.0.0 -p checks="$checks" --wait
 ```
 
-Add `-p clone_depth=0 -p after_success_b64=$(printf %s 'scripts/release.sh patch' | base64)`
-to run a release step. A quick one-off check can use a plain command:
-`-p checks='[{"name":"lint","command":"make lint"}]'` (no double quotes).
+Add `-p clone_depth=0 -p after_success='scripts/release.sh patch'` to run a
+release step. A one-off check: `-p checks='[{"name":"lint","command":"make lint"}]'`.
 
 ## Read the commands of a run
 
 ```sh
 argo get -n ci <workflow> -o json | jq -r '.spec.arguments.parameters[] | select(.name == "checks") | .value' \
-  | yq -p json '.[] | .name + ": " + (.command_b64 | @base64d)'
+  | yq -p json '.[] | .name + ": " + .command'
 ```
 
 ## No status on a PR

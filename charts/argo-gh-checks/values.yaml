@@ -14,6 +14,10 @@ github:
     name: github-token
     key: token
 
+# ConfigMap the step pods read their settings from: allowedOwners,
+# workflowsUiBaseUrl and gitUser. Kustomize users patch it directly.
+configMapName: argo-gh-checks-config
+
 # Commit status context shown on the PR. A repo can override it.
 statusContext: argo-gh-checks
 

@@ -1,0 +1,997 @@
+# Generated from charts/argo-gh-checks by `make manifests`. Do not edit.
+---
+# Source: argo-gh-checks/templates/rbac.yaml
+# Identity the Sensors submit Workflows with.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argo-gh-checks-sensor
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+---
+# Source: argo-gh-checks/templates/rbac.yaml
+# Identity the workflow pods run as. The Argo executor (v3.4+) reports step
+# results through workflowtaskresults; the pods need nothing else from the
+# API server.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argo-gh-checks-workflow
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+automountServiceAccountToken: true
+---
+# Source: argo-gh-checks/templates/configmap.yaml
+# Settings the step pods read as env vars. A change applies to the next
+# run: every run starts new pods.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argo-gh-checks-config
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+data:
+  # Space-separated GitHub owners the token may be sent to.
+  allowedOwners: ""
+  # Argo Workflows UI, no trailing slash. Empty = statuses carry no link.
+  workflowsUiBaseUrl: ""
+  # Identity for commits the pipeline makes (the badge branch).
+  gitUserName: "argo-gh-checks"
+  gitUserEmail: "argo-gh-checks@users.noreply.github.com"
+---
+# Source: argo-gh-checks/templates/rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argo-gh-checks-sensor
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [workflows]
+    verbs: [create, get, list]
+  - apiGroups: [argoproj.io]
+    resources: [workflowtemplates]
+    verbs: [get]
+---
+# Source: argo-gh-checks/templates/rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: argo-gh-checks-workflow
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [workflowtaskresults]
+    verbs: [create, patch]
+---
+# Source: argo-gh-checks/templates/rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argo-gh-checks-sensor
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: argo-gh-checks-sensor
+subjects:
+  - kind: ServiceAccount
+    name: argo-gh-checks-sensor
+    namespace: ci
+---
+# Source: argo-gh-checks/templates/rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: argo-gh-checks-workflow
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: argo-gh-checks-workflow
+subjects:
+  - kind: ServiceAccount
+    name: argo-gh-checks-workflow
+    namespace: ci
+---
+# Source: argo-gh-checks/templates/workflowtemplate-ci-lib.yaml
+# Shared steps for CI workflows, called with templateRef (no entrypoint).
+# The caller provides the volumes these mount: `work` (git-clone) and
+# `github-token`. Every input reaches the scripts as an env var, never
+# spliced into shell text: `sha` comes from a webhook payload. Scripts live
+# in the chart's scripts/ directory and are tested there.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: ci-lib
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+spec:
+  templates:
+    # Fetch one commit into /work/src. `depth` 0 = full history and tags.
+    - name: git-clone
+      inputs:
+        parameters:
+          - name: repo
+          - name: sha
+          - name: depth
+            value: "1"
+      container:
+        image: alpine/git:v2.54.1
+        env:
+          - name: ALLOWED_OWNERS
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: allowedOwners
+          - name: TOKEN_FILE
+            value: /gh/token
+          - name: WORK_DIR
+            value: /work
+          - name: HOME
+            value: /tmp
+          - name: REPO
+            value: "{{inputs.parameters.repo}}"
+          - name: SHA
+            value: "{{inputs.parameters.sha}}"
+          - name: DEPTH
+            value: "{{inputs.parameters.depth}}"
+        command: [sh, -c]
+        args:
+          - |
+            set -eu
+            # Shared input checks, prepended to every step script by the chart.
+            # Every input arrives as an env var and is checked here before use: `sha`
+            # comes from a webhook payload, so nothing is ever spliced into shell text.
+            # POSIX sh: the git and curl images ship busybox, not bash.
+
+            die() { echo "$*" >&2; exit 1; }
+
+            check_sha() {
+              case "$1" in *[!0-9a-f]*|"") die "bad sha";; esac
+              [ "${#1}" -eq 40 ] || die "bad sha"
+            }
+
+            # owner/name, one slash, owner in ALLOWED_OWNERS (space-separated, set by
+            # the chart). The token is only ever sent to github.com/<allowed owner>/.
+            check_repo() {
+              case "$1" in *[!A-Za-z0-9._/-]*|"") die "bad repo";; esac
+              owner=${1%%/*}
+              name=${1#*/}
+              [ "$owner" != "$1" ] && [ -n "$owner" ] && [ -n "$name" ] || die "bad repo"
+              case "$name" in */*|.|..) die "bad repo";; esac
+              for o in $ALLOWED_OWNERS; do
+                [ "$o" = "$owner" ] && return 0
+              done
+              die "bad repo: owner $owner is not in ALLOWED_OWNERS"
+            }
+
+            # Token as an env-var git config header, scoped to one owner's URLs: not in
+            # argv, the remote URL or .git/config.
+            git_auth() {
+              auth=$(printf 'x-access-token:%s' "$(tr -d ' \r\n' < "$TOKEN_FILE")" | base64 | tr -d '\n')
+              export GIT_CONFIG_COUNT=1 \
+                GIT_CONFIG_KEY_0="http.https://github.com/$1/.extraHeader" \
+                GIT_CONFIG_VALUE_0="Authorization: Basic $auth"
+              unset auth
+            }
+
+            # Commands travel base64-encoded (docs/design.md, "Passing commands"). An
+            # empty encoded value falls back to the plain one, for hand-submitted runs.
+            decode_command() {
+              if [ -n "${2:-}" ]; then
+                # Some base64 builds decode garbage leniently; check the alphabet first.
+                case "$2" in *[!A-Za-z0-9+/=]*) die "bad base64 command";; esac
+                printf '%s' "$2" | base64 -d 2>/dev/null || die "bad base64 command"
+              else
+                printf '%s' "$1"
+              fi
+            }
+
+            # ENV_B64: base64 of NAME=value lines (per-repo env from the chart). Each
+            # line is exported as one word, never evaluated.
+            export_env() {
+              [ -n "${ENV_B64:-}" ] || return 0
+              case "$ENV_B64" in *[!A-Za-z0-9+/=]*) die "bad base64 env";; esac
+              envs=$(printf '%s' "$ENV_B64" | base64 -d 2>/dev/null) || die "bad base64 env"
+              while IFS= read -r kv; do
+                [ -n "$kv" ] || continue
+                case "$kv" in *=*) ;; *) die "bad env line";; esac
+                case "${kv%%=*}" in ""|[0-9]*|*[!A-Za-z0-9_]*) die "bad env name";; esac
+                export "$kv"
+              done <<ENV
+            $envs
+            ENV
+            }
+
+            # Fetch one commit into $WORK_DIR/src. DEPTH 0 fetches full history and all
+            # tags (e.g. to compute the next version tag).
+            check_sha "$SHA"
+            check_repo "$REPO"
+            case "$DEPTH" in *[!0-9]*|"") die "bad depth";; esac
+            if [ "$DEPTH" -eq 0 ]; then set -- --tags; else set -- --depth "$DEPTH"; fi
+            if [ -s "$TOKEN_FILE" ]; then
+              git_auth "$owner"
+            else
+              echo "no token at $TOKEN_FILE; cloning anonymously"
+            fi
+            mkdir "$WORK_DIR/src"
+            cd "$WORK_DIR/src"
+            git init -q
+            git remote add origin "https://github.com/$REPO.git"
+            # A bad token 401s even on public repos; retry so those still work.
+            git fetch -q "$@" origin "$SHA" || {
+              [ -n "${GIT_CONFIG_COUNT:-}" ] || exit 1
+              echo "clone token rejected (expired?); retrying anonymously"
+              unset GIT_CONFIG_COUNT
+              git fetch -q "$@" origin "$SHA"
+            }
+            git checkout -q FETCH_HEAD
+        resources:
+          limits:
+            memory: 512Mi
+          requests:
+            cpu: 50m
+            memory: 64Mi
+        volumeMounts:
+          - name: work
+            mountPath: /work
+          - name: github-token
+            mountPath: /gh
+            readOnly: true
+    # Commit status linked to this workflow's page. `state` is
+    # pending/success/failure or an Argo phase ({{workflow.status}}).
+    - name: github-status
+      inputs:
+        parameters:
+          - name: repo
+          - name: sha
+          - name: state
+          - name: context
+          - name: description
+            value: ""
+      container:
+        image: curlimages/curl:8.23.0
+        env:
+          - name: ALLOWED_OWNERS
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: allowedOwners
+          - name: TOKEN_FILE
+            value: /gh/token
+          - name: WORK_DIR
+            value: /work
+          - name: HOME
+            value: /tmp
+          - name: REPO
+            value: "{{inputs.parameters.repo}}"
+          - name: SHA
+            value: "{{inputs.parameters.sha}}"
+          - name: STATE
+            value: "{{inputs.parameters.state}}"
+          - name: CONTEXT
+            value: "{{inputs.parameters.context}}"
+          - name: DESCRIPTION
+            value: "{{inputs.parameters.description}}"
+          # Kubernetes expands $(UI_BASE_URL); with no base URL the value
+          # starts with "/" and the script posts no link.
+          - name: UI_BASE_URL
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: workflowsUiBaseUrl
+          - name: WF_URL
+            value: "$(UI_BASE_URL)/workflows/{{workflow.namespace}}/{{workflow.name}}"
+        command: [sh, -c]
+        args:
+          - |
+            set -eu
+            # Shared input checks, prepended to every step script by the chart.
+            # Every input arrives as an env var and is checked here before use: `sha`
+            # comes from a webhook payload, so nothing is ever spliced into shell text.
+            # POSIX sh: the git and curl images ship busybox, not bash.
+
+            die() { echo "$*" >&2; exit 1; }
+
+            check_sha() {
+              case "$1" in *[!0-9a-f]*|"") die "bad sha";; esac
+              [ "${#1}" -eq 40 ] || die "bad sha"
+            }
+
+            # owner/name, one slash, owner in ALLOWED_OWNERS (space-separated, set by
+            # the chart). The token is only ever sent to github.com/<allowed owner>/.
+            check_repo() {
+              case "$1" in *[!A-Za-z0-9._/-]*|"") die "bad repo";; esac
+              owner=${1%%/*}
+              name=${1#*/}
+              [ "$owner" != "$1" ] && [ -n "$owner" ] && [ -n "$name" ] || die "bad repo"
+              case "$name" in */*|.|..) die "bad repo";; esac
+              for o in $ALLOWED_OWNERS; do
+                [ "$o" = "$owner" ] && return 0
+              done
+              die "bad repo: owner $owner is not in ALLOWED_OWNERS"
+            }
+
+            # Token as an env-var git config header, scoped to one owner's URLs: not in
+            # argv, the remote URL or .git/config.
+            git_auth() {
+              auth=$(printf 'x-access-token:%s' "$(tr -d ' \r\n' < "$TOKEN_FILE")" | base64 | tr -d '\n')
+              export GIT_CONFIG_COUNT=1 \
+                GIT_CONFIG_KEY_0="http.https://github.com/$1/.extraHeader" \
+                GIT_CONFIG_VALUE_0="Authorization: Basic $auth"
+              unset auth
+            }
+
+            # Commands travel base64-encoded (docs/design.md, "Passing commands"). An
+            # empty encoded value falls back to the plain one, for hand-submitted runs.
+            decode_command() {
+              if [ -n "${2:-}" ]; then
+                # Some base64 builds decode garbage leniently; check the alphabet first.
+                case "$2" in *[!A-Za-z0-9+/=]*) die "bad base64 command";; esac
+                printf '%s' "$2" | base64 -d 2>/dev/null || die "bad base64 command"
+              else
+                printf '%s' "$1"
+              fi
+            }
+
+            # ENV_B64: base64 of NAME=value lines (per-repo env from the chart). Each
+            # line is exported as one word, never evaluated.
+            export_env() {
+              [ -n "${ENV_B64:-}" ] || return 0
+              case "$ENV_B64" in *[!A-Za-z0-9+/=]*) die "bad base64 env";; esac
+              envs=$(printf '%s' "$ENV_B64" | base64 -d 2>/dev/null) || die "bad base64 env"
+              while IFS= read -r kv; do
+                [ -n "$kv" ] || continue
+                case "$kv" in *=*) ;; *) die "bad env line";; esac
+                case "${kv%%=*}" in ""|[0-9]*|*[!A-Za-z0-9_]*) die "bad env name";; esac
+                export "$kv"
+              done <<ENV
+            $envs
+            ENV
+            }
+
+            # Commit status on GitHub. STATE is pending/success/failure, or an Argo
+            # phase from an exit handler: Succeeded -> success, Failed/Error -> failure.
+            # No token, or a rejected one, fails the step: a status that silently never
+            # posts looks like a stuck check.
+            check_sha "$SHA"
+            check_repo "$REPO"
+            case "$STATE" in
+              pending|success|failure) s="$STATE" ;;
+              Succeeded) s=success ;;
+              Failed|Error) s=failure ;;
+              *) die "bad state: $STATE" ;;
+            esac
+            if [ -z "$DESCRIPTION" ]; then
+              case "$s" in
+                pending) DESCRIPTION="running" ;;
+                success) DESCRIPTION="all checks passed" ;;
+                failure) DESCRIPTION="checks failed" ;;
+              esac
+            fi
+            # No jq in this image: the body is built with printf, so every field is
+            # limited to characters that need no JSON escaping.
+            for v in "$CONTEXT" "$DESCRIPTION"; do
+              case "$v" in *[!A-Za-z0-9\ ./:_-]*|"") die "bad context/description";; esac
+            done
+            # No UI base URL configured: the value is just the path.
+            case "$WF_URL" in /*) WF_URL="" ;; esac
+            if [ -n "$WF_URL" ]; then
+              case "$WF_URL" in https://*|http://*) ;; *) die "bad workflow url";; esac
+              case "$WF_URL" in *[!A-Za-z0-9./:_-]*) die "bad workflow url";; esac
+              link=$(printf ',"target_url":"%s"' "$WF_URL")
+            else
+              link=""
+            fi
+            [ -s "$TOKEN_FILE" ] || die "no GitHub token at $TOKEN_FILE"
+            tmp=${TMPDIR:-/tmp}
+            umask 077
+            printf 'Authorization: Bearer %s\n' "$(tr -d ' \r\n' < "$TOKEN_FILE")" > "$tmp/auth"
+            body=$(printf '{"state":"%s","context":"%s","description":"%s"%s}' \
+              "$s" "$CONTEXT" "$DESCRIPTION" "$link")
+            curl -sS --fail-with-body --retry 3 -o "$tmp/out" \
+              -H "@$tmp/auth" -H 'Accept: application/vnd.github+json' \
+              -d "$body" "https://api.github.com/repos/$REPO/statuses/$SHA" \
+              || { cat "$tmp/out"; echo; die "status post failed (token expired?)"; }
+            echo "posted $CONTEXT=$s for $SHA"
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 10m
+            memory: 32Mi
+        volumeMounts:
+          - name: github-token
+            mountPath: /gh
+            readOnly: true
+    # README badge pushed to a branch of the repo. Callers set continueOn.
+    - name: badge
+      inputs:
+        parameters:
+          - name: repo
+          - name: state
+          - name: label
+            value: "checks"
+          - name: file
+            value: "checks.svg"
+      container:
+        image: alpine/git:v2.54.1
+        workingDir: /tmp
+        env:
+          - name: ALLOWED_OWNERS
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: allowedOwners
+          - name: TOKEN_FILE
+            value: /gh/token
+          - name: WORK_DIR
+            value: /work
+          - name: HOME
+            value: /tmp
+          - name: REPO
+            value: "{{inputs.parameters.repo}}"
+          - name: STATE
+            value: "{{inputs.parameters.state}}"
+          - name: LABEL
+            value: "{{inputs.parameters.label}}"
+          - name: FILE
+            value: "{{inputs.parameters.file}}"
+          - name: BRANCH
+            value: "badges"
+          - name: WF_NAME
+            value: "{{workflow.name}}"
+          - name: GIT_USER_NAME
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: gitUserName
+          - name: GIT_USER_EMAIL
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: gitUserEmail
+        command: [sh, -c]
+        args:
+          - |
+            set -eu
+            # Shared input checks, prepended to every step script by the chart.
+            # Every input arrives as an env var and is checked here before use: `sha`
+            # comes from a webhook payload, so nothing is ever spliced into shell text.
+            # POSIX sh: the git and curl images ship busybox, not bash.
+
+            die() { echo "$*" >&2; exit 1; }
+
+            check_sha() {
+              case "$1" in *[!0-9a-f]*|"") die "bad sha";; esac
+              [ "${#1}" -eq 40 ] || die "bad sha"
+            }
+
+            # owner/name, one slash, owner in ALLOWED_OWNERS (space-separated, set by
+            # the chart). The token is only ever sent to github.com/<allowed owner>/.
+            check_repo() {
+              case "$1" in *[!A-Za-z0-9._/-]*|"") die "bad repo";; esac
+              owner=${1%%/*}
+              name=${1#*/}
+              [ "$owner" != "$1" ] && [ -n "$owner" ] && [ -n "$name" ] || die "bad repo"
+              case "$name" in */*|.|..) die "bad repo";; esac
+              for o in $ALLOWED_OWNERS; do
+                [ "$o" = "$owner" ] && return 0
+              done
+              die "bad repo: owner $owner is not in ALLOWED_OWNERS"
+            }
+
+            # Token as an env-var git config header, scoped to one owner's URLs: not in
+            # argv, the remote URL or .git/config.
+            git_auth() {
+              auth=$(printf 'x-access-token:%s' "$(tr -d ' \r\n' < "$TOKEN_FILE")" | base64 | tr -d '\n')
+              export GIT_CONFIG_COUNT=1 \
+                GIT_CONFIG_KEY_0="http.https://github.com/$1/.extraHeader" \
+                GIT_CONFIG_VALUE_0="Authorization: Basic $auth"
+              unset auth
+            }
+
+            # Commands travel base64-encoded (docs/design.md, "Passing commands"). An
+            # empty encoded value falls back to the plain one, for hand-submitted runs.
+            decode_command() {
+              if [ -n "${2:-}" ]; then
+                # Some base64 builds decode garbage leniently; check the alphabet first.
+                case "$2" in *[!A-Za-z0-9+/=]*) die "bad base64 command";; esac
+                printf '%s' "$2" | base64 -d 2>/dev/null || die "bad base64 command"
+              else
+                printf '%s' "$1"
+              fi
+            }
+
+            # ENV_B64: base64 of NAME=value lines (per-repo env from the chart). Each
+            # line is exported as one word, never evaluated.
+            export_env() {
+              [ -n "${ENV_B64:-}" ] || return 0
+              case "$ENV_B64" in *[!A-Za-z0-9+/=]*) die "bad base64 env";; esac
+              envs=$(printf '%s' "$ENV_B64" | base64 -d 2>/dev/null) || die "bad base64 env"
+              while IFS= read -r kv; do
+                [ -n "$kv" ] || continue
+                case "$kv" in *=*) ;; *) die "bad env line";; esac
+                case "${kv%%=*}" in ""|[0-9]*|*[!A-Za-z0-9_]*) die "bad env name";; esac
+                export "$kv"
+              done <<ENV
+            $envs
+            ENV
+            }
+
+            # Static shields-style SVG pushed to the repo's $BRANCH, so a private repo's
+            # README can show it without the cluster being reachable from the internet.
+            # The branch is one force-pushed commit holding every badge file; other
+            # files on it are kept. Callers set continueOn: a badge never changes the
+            # result.
+            check_repo "$REPO"
+            case "$LABEL" in *[!A-Za-z0-9\ ._-]*|"") die "bad label";; esac
+            case "$FILE" in *[!A-Za-z0-9._-]*|.*) die "bad file";; *.svg) ;; *) die "bad file";; esac
+            case "$BRANCH" in *[!A-Za-z0-9._/-]*|""|-*) die "bad branch";; esac
+            case "$STATE" in
+              success|Succeeded) msg=passing color='#4c1' ;;
+              failure|Failed|Error) msg=failing color='#e05d44' ;;
+              *) die "bad state: $STATE" ;;
+            esac
+            [ -s "$TOKEN_FILE" ] || die "no GitHub token at $TOKEN_FILE"
+            git_auth "$owner"
+            # ~7px per char at Verdana 11px, plus padding.
+            lw=$(( ${#LABEL} * 7 + 10 )); mw=$(( ${#msg} * 7 + 10 )); w=$(( lw + mw ))
+            git init -q b
+            cd b
+            git remote add origin "https://github.com/$REPO.git"
+            git symbolic-ref HEAD "refs/heads/$BRANCH"
+            # Exit 2 = no such branch yet; anything else is an error, not a reason to
+            # push a branch that drops the other badge files.
+            if git ls-remote -q --exit-code origin "refs/heads/$BRANCH" >/dev/null; then
+              git fetch -q --depth 1 origin "$BRANCH"
+              git checkout -q FETCH_HEAD -- .
+            else
+              rc=$?
+              [ "$rc" -eq 2 ] || die "can't read $REPO (token?)"
+            fi
+            cat > "$FILE" <<SVG
+            <svg xmlns="http://www.w3.org/2000/svg" width="$w" height="20" role="img" aria-label="$LABEL: $msg"><title>$LABEL: $msg</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="$w" height="20" rx="3" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="$lw" height="20" fill="#555"/><rect x="$lw" width="$mw" height="20" fill="$color"/><rect width="$w" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11"><text x="$(( lw / 2 ))" y="15" fill="#010101" fill-opacity=".3">$LABEL</text><text x="$(( lw / 2 ))" y="14">$LABEL</text><text x="$(( lw + mw / 2 ))" y="15" fill="#010101" fill-opacity=".3">$msg</text><text x="$(( lw + mw / 2 ))" y="14">$msg</text></g></svg>
+            SVG
+            git add -A
+            git -c user.name="$GIT_USER_NAME" -c user.email="$GIT_USER_EMAIL" \
+              commit -qm "badge: $LABEL $msg ($WF_NAME)"
+            git push -qf origin "HEAD:refs/heads/$BRANCH"
+            echo "pushed $FILE ($msg) to $REPO $BRANCH"
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 10m
+            memory: 32Mi
+        volumeMounts:
+          - name: github-token
+            mountPath: /gh
+            readOnly: true
+---
+# Source: argo-gh-checks/templates/workflowtemplate-repo-checks.yaml
+# Generic repo checks: commit status `pending`, clone at the sha, run every
+# entry of `checks` in parallel in `image`, optionally run `after_success`
+# once they all pass, then post success/failure (and the badge if `badge` is
+# "true") from the exit handler. Submitted by a Sensor, or by hand
+# (docs/runbook.md). `checks`, `image` and `after_success` are trusted
+# config; only `sha` comes from the webhook. Only the after-success
+# pod mounts the GitHub token; check pods run the repo's code and never do.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: repo-checks
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+spec:
+  entrypoint: main
+  onExit: exit-handler
+  serviceAccountName: argo-gh-checks-workflow
+  activeDeadlineSeconds: 2700
+  # One uid for every pod, so check pods can read what the clone wrote.
+  securityContext:
+    runAsUser: 1000
+    runAsGroup: 1000
+    runAsNonRoot: true
+  arguments:
+    parameters:
+      - name: repo
+      - name: sha
+      - name: image
+      # JSON list of {"name", "command"} plus optional "timeout" and
+      # "memory" (limit). Names must be unique: [a-z0-9-].
+      - name: checks
+      - name: context
+        value: "argo-gh-checks"
+      - name: badge
+        value: "false"
+      # 0 = full history and all tags.
+      - name: clone_depth
+        value: "1"
+      # Command run once after every check passed. Empty = skipped; a
+      # failure fails the run.
+      - name: after_success
+        value: ""
+      # NAME=value lines, exported in check and after-success pods. The
+      # template is shared, so per-repo env travels here.
+      - name: env
+        value: ""
+  # Node-local RWO storage binds on first use, so every pod of the run lands
+  # on the node that ran the clone.
+  volumeClaimTemplates:
+    - metadata:
+        name: work
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 1Gi
+  # Not optional: without the token no status can post, so fail at once.
+  volumes:
+    - name: github-token
+      secret:
+        secretName: github-token
+        items:
+          - key: token
+            path: token
+  templates:
+    - name: main
+      steps:
+        - - name: status-pending
+            templateRef:
+              name: ci-lib
+              template: github-status
+            arguments:
+              parameters:
+                - name: repo
+                  value: "{{workflow.parameters.repo}}"
+                - name: sha
+                  value: "{{workflow.parameters.sha}}"
+                - name: state
+                  value: pending
+                - name: context
+                  value: "{{workflow.parameters.context}}"
+        - - name: clone
+            templateRef:
+              name: ci-lib
+              template: git-clone
+            arguments:
+              parameters:
+                - name: repo
+                  value: "{{workflow.parameters.repo}}"
+                - name: sha
+                  value: "{{workflow.parameters.sha}}"
+                - name: depth
+                  value: "{{workflow.parameters.clone_depth}}"
+        # Optional item fields use expressions: a plain {{item.x}} for a
+        # key the item lacks fails the step. Commands and env are base64-
+        # encoded here, from the raw parameters, so no escaping layer between
+        # this step and bash can change them: a spliced item command
+        # arrives with its double quotes escaped (docs/design.md).
+        - - name: check
+            template: check
+            withParam: "{{workflow.parameters.checks}}"
+            arguments:
+              parameters:
+                - name: name
+                  value: "{{item.name}}"
+                - name: command_b64
+                  value: >-
+                    {{=sprig.b64enc(jsonpath(workflow.parameters.checks, '$[?(@.name=="' + item.name + '")].command')[0])}}
+                - name: env_b64
+                  value: "{{=sprig.b64enc(workflow.parameters.env)}}"
+                - name: timeout
+                  value: "{{=item.timeout ?? '15m'}}"
+                - name: memory
+                  value: "{{=item.memory ?? '1Gi'}}"
+        # An expression, so the command is never spliced into `when` text.
+        - - name: after-success
+            template: after-success
+            when: "{{=workflow.parameters.after_success != ''}}"
+            arguments:
+              parameters:
+                - name: repo
+                  value: "{{workflow.parameters.repo}}"
+                - name: sha
+                  value: "{{workflow.parameters.sha}}"
+                - name: command_b64
+                  value: "{{=sprig.b64enc(workflow.parameters.after_success)}}"
+                - name: env_b64
+                  value: "{{=sprig.b64enc(workflow.parameters.env)}}"
+    # The command reaches the pod as an env var, not template text.
+    - name: check
+      inputs:
+        parameters:
+          - name: name
+          - name: command_b64
+          - name: env_b64
+          - name: timeout
+          - name: memory
+      timeout: "{{inputs.parameters.timeout}}"
+      podSpecPatch: '{"containers":[{"name":"main","resources":{"limits":{"memory":"{{inputs.parameters.memory}}"}}}]}'
+      container:
+        image: "{{workflow.parameters.image}}"
+        env:
+          - name: CHECK_NAME
+            value: "{{inputs.parameters.name}}"
+          - name: COMMAND_B64
+            value: "{{inputs.parameters.command_b64}}"
+          - name: COMMAND
+            value: ""
+          - name: WORK_DIR
+            value: /work
+          - name: RUN_DIR
+            value: /tmp/src
+          - name: HOME
+            value: /tmp
+          - name: ENV_B64
+            value: "{{inputs.parameters.env_b64}}"
+        command: [sh, -c]
+        args:
+          - |
+            set -eu
+            # Shared input checks, prepended to every step script by the chart.
+            # Every input arrives as an env var and is checked here before use: `sha`
+            # comes from a webhook payload, so nothing is ever spliced into shell text.
+            # POSIX sh: the git and curl images ship busybox, not bash.
+
+            die() { echo "$*" >&2; exit 1; }
+
+            check_sha() {
+              case "$1" in *[!0-9a-f]*|"") die "bad sha";; esac
+              [ "${#1}" -eq 40 ] || die "bad sha"
+            }
+
+            # owner/name, one slash, owner in ALLOWED_OWNERS (space-separated, set by
+            # the chart). The token is only ever sent to github.com/<allowed owner>/.
+            check_repo() {
+              case "$1" in *[!A-Za-z0-9._/-]*|"") die "bad repo";; esac
+              owner=${1%%/*}
+              name=${1#*/}
+              [ "$owner" != "$1" ] && [ -n "$owner" ] && [ -n "$name" ] || die "bad repo"
+              case "$name" in */*|.|..) die "bad repo";; esac
+              for o in $ALLOWED_OWNERS; do
+                [ "$o" = "$owner" ] && return 0
+              done
+              die "bad repo: owner $owner is not in ALLOWED_OWNERS"
+            }
+
+            # Token as an env-var git config header, scoped to one owner's URLs: not in
+            # argv, the remote URL or .git/config.
+            git_auth() {
+              auth=$(printf 'x-access-token:%s' "$(tr -d ' \r\n' < "$TOKEN_FILE")" | base64 | tr -d '\n')
+              export GIT_CONFIG_COUNT=1 \
+                GIT_CONFIG_KEY_0="http.https://github.com/$1/.extraHeader" \
+                GIT_CONFIG_VALUE_0="Authorization: Basic $auth"
+              unset auth
+            }
+
+            # Commands travel base64-encoded (docs/design.md, "Passing commands"). An
+            # empty encoded value falls back to the plain one, for hand-submitted runs.
+            decode_command() {
+              if [ -n "${2:-}" ]; then
+                # Some base64 builds decode garbage leniently; check the alphabet first.
+                case "$2" in *[!A-Za-z0-9+/=]*) die "bad base64 command";; esac
+                printf '%s' "$2" | base64 -d 2>/dev/null || die "bad base64 command"
+              else
+                printf '%s' "$1"
+              fi
+            }
+
+            # ENV_B64: base64 of NAME=value lines (per-repo env from the chart). Each
+            # line is exported as one word, never evaluated.
+            export_env() {
+              [ -n "${ENV_B64:-}" ] || return 0
+              case "$ENV_B64" in *[!A-Za-z0-9+/=]*) die "bad base64 env";; esac
+              envs=$(printf '%s' "$ENV_B64" | base64 -d 2>/dev/null) || die "bad base64 env"
+              while IFS= read -r kv; do
+                [ -n "$kv" ] || continue
+                case "$kv" in *=*) ;; *) die "bad env line";; esac
+                case "${kv%%=*}" in ""|[0-9]*|*[!A-Za-z0-9_]*) die "bad env name";; esac
+                export "$kv"
+              done <<ENV
+            $envs
+            ENV
+            }
+
+            # One check, in the user's image. Needs only sh, bash, base64 and cp there.
+            # Each check gets its own copy of the checkout: they run in parallel, and
+            # one that rewrites files (a build wiping its output dir) must not break
+            # another mid-run.
+            COMMAND=$(decode_command "$COMMAND" "$COMMAND_B64") || exit 1
+            [ -n "$COMMAND" ] || die "empty command"
+            export_env
+            echo "==> $CHECK_NAME: $COMMAND"
+            cp -a "$WORK_DIR/src" "$RUN_DIR"
+            cd "$RUN_DIR"
+            exec bash -ec "$COMMAND"
+        # Memory limit: podSpecPatch above.
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+        volumeMounts:
+          - name: work
+            mountPath: /work
+            readOnly: true
+    # The one pod with the token. One at a time per repo, so two pushes
+    # can't race (e.g. for a release tag).
+    - name: after-success
+      inputs:
+        parameters:
+          - name: repo
+          - name: sha
+          - name: command_b64
+          - name: env_b64
+      synchronization:
+        mutexes:
+          - name: "repo-checks-after-success-{{=sprig.replace('/', '.', inputs.parameters.repo)}}"
+      container:
+        image: "{{workflow.parameters.image}}"
+        env:
+          - name: ALLOWED_OWNERS
+            valueFrom:
+              configMapKeyRef:
+                name: argo-gh-checks-config
+                key: allowedOwners
+          - name: TOKEN_FILE
+            value: /gh/token
+          - name: WORK_DIR
+            value: /work
+          - name: HOME
+            value: /tmp
+          - name: REPO
+            value: "{{inputs.parameters.repo}}"
+          - name: SHA
+            value: "{{inputs.parameters.sha}}"
+          - name: COMMAND_B64
+            value: "{{inputs.parameters.command_b64}}"
+          - name: COMMAND
+            value: ""
+          - name: ENV_B64
+            value: "{{inputs.parameters.env_b64}}"
+        command: [sh, -c]
+        args:
+          - |
+            set -eu
+            # Shared input checks, prepended to every step script by the chart.
+            # Every input arrives as an env var and is checked here before use: `sha`
+            # comes from a webhook payload, so nothing is ever spliced into shell text.
+            # POSIX sh: the git and curl images ship busybox, not bash.
+
+            die() { echo "$*" >&2; exit 1; }
+
+            check_sha() {
+              case "$1" in *[!0-9a-f]*|"") die "bad sha";; esac
+              [ "${#1}" -eq 40 ] || die "bad sha"
+            }
+
+            # owner/name, one slash, owner in ALLOWED_OWNERS (space-separated, set by
+            # the chart). The token is only ever sent to github.com/<allowed owner>/.
+            check_repo() {
+              case "$1" in *[!A-Za-z0-9._/-]*|"") die "bad repo";; esac
+              owner=${1%%/*}
+              name=${1#*/}
+              [ "$owner" != "$1" ] && [ -n "$owner" ] && [ -n "$name" ] || die "bad repo"
+              case "$name" in */*|.|..) die "bad repo";; esac
+              for o in $ALLOWED_OWNERS; do
+                [ "$o" = "$owner" ] && return 0
+              done
+              die "bad repo: owner $owner is not in ALLOWED_OWNERS"
+            }
+
+            # Token as an env-var git config header, scoped to one owner's URLs: not in
+            # argv, the remote URL or .git/config.
+            git_auth() {
+              auth=$(printf 'x-access-token:%s' "$(tr -d ' \r\n' < "$TOKEN_FILE")" | base64 | tr -d '\n')
+              export GIT_CONFIG_COUNT=1 \
+                GIT_CONFIG_KEY_0="http.https://github.com/$1/.extraHeader" \
+                GIT_CONFIG_VALUE_0="Authorization: Basic $auth"
+              unset auth
+            }
+
+            # Commands travel base64-encoded (docs/design.md, "Passing commands"). An
+            # empty encoded value falls back to the plain one, for hand-submitted runs.
+            decode_command() {
+              if [ -n "${2:-}" ]; then
+                # Some base64 builds decode garbage leniently; check the alphabet first.
+                case "$2" in *[!A-Za-z0-9+/=]*) die "bad base64 command";; esac
+                printf '%s' "$2" | base64 -d 2>/dev/null || die "bad base64 command"
+              else
+                printf '%s' "$1"
+              fi
+            }
+
+            # ENV_B64: base64 of NAME=value lines (per-repo env from the chart). Each
+            # line is exported as one word, never evaluated.
+            export_env() {
+              [ -n "${ENV_B64:-}" ] || return 0
+              case "$ENV_B64" in *[!A-Za-z0-9+/=]*) die "bad base64 env";; esac
+              envs=$(printf '%s' "$ENV_B64" | base64 -d 2>/dev/null) || die "bad base64 env"
+              while IFS= read -r kv; do
+                [ -n "$kv" ] || continue
+                case "$kv" in *=*) ;; *) die "bad env line";; esac
+                case "${kv%%=*}" in ""|[0-9]*|*[!A-Za-z0-9_]*) die "bad env name";; esac
+                export "$kv"
+              done <<ENV
+            $envs
+            ENV
+            }
+
+            # Runs once after every check passed, with git push auth for the repo's
+            # owner. The command can read that auth from its env, so only trusted
+            # config (a push trigger in the chart values) sets it.
+            check_sha "$SHA"
+            check_repo "$REPO"
+            COMMAND=$(decode_command "$COMMAND" "$COMMAND_B64") || exit 1
+            [ -n "$COMMAND" ] || die "empty command"
+            cd "$WORK_DIR/src"
+            [ "$(git rev-parse HEAD)" = "$SHA" ] || die "HEAD is not $SHA"
+            [ -s "$TOKEN_FILE" ] || die "no GitHub token at $TOKEN_FILE"
+            export_env
+            git_auth "$owner"
+            echo "==> after_success: $COMMAND"
+            exec bash -ec "$COMMAND"
+        resources:
+          limits:
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 128Mi
+        volumeMounts:
+          - name: work
+            mountPath: /work
+          - name: github-token
+            mountPath: /gh
+            readOnly: true
+    # Runs on success, failure and error, so the status never stays pending.
+    # Status first; the badge last with continueOn, so it can't change the
+    # result.
+    - name: exit-handler
+      steps:
+        - - name: status
+            templateRef:
+              name: ci-lib
+              template: github-status
+            arguments:
+              parameters:
+                - name: repo
+                  value: "{{workflow.parameters.repo}}"
+                - name: sha
+                  value: "{{workflow.parameters.sha}}"
+                - name: state
+                  value: "{{workflow.status}}"
+                - name: context
+                  value: "{{workflow.parameters.context}}"
+        - - name: badge
+            when: "'{{workflow.parameters.badge}}' == 'true'"
+            continueOn:
+              failed: true
+              error: true
+            templateRef:
+              name: ci-lib
+              template: badge
+            arguments:
+              parameters:
+                - name: repo
+                  value: "{{workflow.parameters.repo}}"
+                - name: state
+                  value: "{{workflow.status}}"
+  ttlStrategy:
+    secondsAfterCompletion: 86400
+  podGC:
+    strategy: OnWorkflowSuccess

@@ -20,8 +20,9 @@ now zero.
 | Object | Role |
 |---|---|
 | `ci-lib` WorkflowTemplate | Shared steps: `git-clone`, `github-status`, `badge`. Callable from other workflows with `templateRef`. |
-| `repo-checks` WorkflowTemplate | The pipeline. Parameters: `repo`, `sha`, `image`, `checks`, `context`, `badge`, `clone_depth`, `after_success_b64`, `env_b64`. |
+| `repo-checks` WorkflowTemplate | The pipeline. Parameters: `repo`, `sha`, `image`, `checks`, `context`, `badge`, `clone_depth`, `after_success`, `env`. |
 | Sensor per `repos[]` entry | Filters, and the fixed config for that repo. Overwrites only `sha`. |
+| `argo-gh-checks-config` ConfigMap | Owner allowlist, UI base URL and git identity, read by the step pods as env vars. |
 | Sensor and workflow RBAC | Sensor: create Workflows, read WorkflowTemplates. Workflow pods: `workflowtaskresults` only. |
 | EventSource (optional) | Off by default, since many clusters already run one. |
 
@@ -87,28 +88,48 @@ double quote in a command came out in bash as a literal backslash-quote. The
 homelab worked around it by banning double quotes in commands, which ruled
 out `test -z "$(gofmt -l .)"`.
 
-The chart encodes each command with base64 at render time (`command_b64`).
-The base64 alphabet (`A-Za-z0-9+/=`) has nothing any escaping layer touches.
-The pod decodes it with `base64 -d`, so the tools image needs only `sh`,
-`bash`, `base64` and `cp`, which coreutils or busybox provide. The decoded
-command goes to `bash -ec` as an argument, never into template text. Per-repo
-env and the after-success command travel the same way.
+The fan-out step never passes `{{item.command}}` on. It reads the command
+back out of the raw `checks` parameter with an expression and base64-encodes
+it there (`sprig.b64enc(jsonpath(workflow.parameters.checks, ...))`). The raw
+parameter has been through no substitution, and the base64 alphabet
+(`A-Za-z0-9+/=`) has nothing a later one touches. The pod decodes it with
+`base64 -d`, so the tools image needs only `sh`, `bash`, `base64` and `cp`,
+which coreutils or busybox provide. The decoded command goes to `bash -ec`
+as an argument, never into template text. Per-repo env and the after-success
+command are encoded the same way.
+
+Sensors and hand-submitted runs therefore pass commands as plain text, and
+the Argo UI shows them as written. The lookup is by check name, so names
+must be unique.
 
 Rejected alternatives:
 
+- Encode at render time in the chart. It works, and an earlier version did
+  it, but only Helm can do it: a hand-written Sensor would need its commands
+  base64-encoded by hand, and the UI showed base64.
 - Pass the whole list and an index, and parse JSON in the pod. Needs jq in
   every tools image.
 - A ConfigMap per repo with one file per check. No escaping, but the
   Workflow would read config that can change mid-run, and hand-submitted runs
   could not pass their own checks.
 
-The cost: the Workflow's parameters show base64, not commands. Each check
-pod prints its decoded command first in its log, and
-`yq '.[].command_b64 | @base64d'` decodes the list. Plain `command` still
-works for hand-submitted runs whose commands have no double quotes.
+The decoding is tested offline (`tests/scripts.sh`). The in-workflow
+encoding needs a controller, so it was checked in a cluster by hand: a
+command with double quotes, single quotes, `$(...)` and a backslash ran
+byte for byte. `runbook.md`, "Verify a new install" repeats that check.
 
-This is tested offline (`tests/scripts.sh`, `tests/render.sh`) but not yet
-in a cluster. What to verify there is in `runbook.md`, "Verify a new install".
+## Two packagings, one source
+
+The Helm chart is the source. `manifests/` is the chart rendered with its
+defaults, Sensors left out, and `make test` fails if the two differ. To make
+that possible the settings a Kustomize user must change (owner allowlist, UI
+URL, git identity) live in a ConfigMap the pods read, not in template text.
+
+What Kustomize users give up: the chart validates values at render time and
+generates each Sensor with anchored, regex-escaped filters. A hand-written
+Sensor gets neither; `examples/kustomize/sensor.yaml` is chart output to
+copy from. The base ships an empty allowlist, so an install that skips the
+ConfigMap patch refuses every run instead of trusting every owner.
 
 ## Filters
 

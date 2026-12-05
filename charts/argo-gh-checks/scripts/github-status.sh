@@ -22,6 +22,8 @@ fi
 for v in "$CONTEXT" "$DESCRIPTION"; do
   case "$v" in *[!A-Za-z0-9\ ./:_-]*|"") die "bad context/description";; esac
 done
+# No UI base URL configured: the value is just the path.
+case "$WF_URL" in /*) WF_URL="" ;; esac
 if [ -n "$WF_URL" ]; then
   case "$WF_URL" in https://*|http://*) ;; *) die "bad workflow url";; esac
   case "$WF_URL" in *[!A-Za-z0-9./:_-]*) die "bad workflow url";; esac

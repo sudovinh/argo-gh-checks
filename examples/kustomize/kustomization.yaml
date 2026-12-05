@@ -1,0 +1,36 @@
+# One repo's checks without Helm: the base, your settings, and a Sensor you
+# own. Outside this repo, pin the base by tag:
+#   - github.com/OWNER/argo-gh-checks//manifests?ref=v0.1.0
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Argo Workflows and Argo Events must both watch this namespace.
+namespace: argo
+resources:
+  - ../../manifests
+  - sensor.yaml
+patches:
+  # Owners the GitHub token may be sent to. Empty (the base) refuses every run.
+  - target: {kind: ConfigMap, name: argo-gh-checks-config}
+    patch: |-
+      - op: replace
+        path: /data/allowedOwners
+        value: example-org
+      - op: replace
+        path: /data/workflowsUiBaseUrl
+        value: https://workflows.example.com
+  # Only if your token Secret is not `github-token` with key `token`.
+  - target: {kind: WorkflowTemplate, name: repo-checks}
+    patch: |-
+      - op: replace
+        path: /spec/volumes/0/secret/secretName
+        value: my-github-token
+  # The Workflow a Sensor submits is embedded, so `namespace:` above does
+  # not reach it.
+  - target: {kind: Sensor}
+    patch: |-
+      - op: replace
+        path: /spec/triggers/0/template/argoWorkflow/source/resource/metadata/namespace
+        value: argo
+      - op: replace
+        path: /spec/triggers/1/template/argoWorkflow/source/resource/metadata/namespace
+        value: argo

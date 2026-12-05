@@ -31,14 +31,11 @@ forkPullRequests: {{ default false $e.forkPullRequests }}
 pushBranches: {{ hasKey $e "pushBranches" | ternary $e.pushBranches (list "main") | toJson }}
 {{- end -}}
 
-{{/*
-Checks as the JSON list repo-checks takes. Commands are base64-encoded so
-no escaping layer between here and bash can change them (docs/design.md).
-*/}}
+{{/* Checks as the JSON list repo-checks takes. */}}
 {{- define "agc.checksJson" -}}
 {{- $out := list -}}
 {{- range .checks -}}
-{{- $c := dict "name" .name "command_b64" (b64enc (toString .command)) -}}
+{{- $c := dict "name" .name "command" (toString .command) -}}
 {{- if .timeout }}{{ $_ := set $c "timeout" .timeout }}{{ end -}}
 {{- if .memory }}{{ $_ := set $c "memory" .memory }}{{ end -}}
 {{- $out = append $out $c -}}
@@ -123,7 +120,10 @@ too much), so fail the render instead.
 {{/* Env every step script needs. */}}
 {{- define "agc.scriptEnv" -}}
 - name: ALLOWED_OWNERS
-  value: {{ include "agc.owners" . | quote }}
+  valueFrom:
+    configMapKeyRef:
+      name: {{ .Values.configMapName }}
+      key: allowedOwners
 - name: TOKEN_FILE
   value: /gh/token
 - name: WORK_DIR

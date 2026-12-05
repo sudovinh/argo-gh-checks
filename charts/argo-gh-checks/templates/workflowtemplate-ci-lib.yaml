@@ -69,12 +69,15 @@ spec:
             value: "{{`{{inputs.parameters.context}}`}}"
           - name: DESCRIPTION
             value: "{{`{{inputs.parameters.description}}`}}"
+          # Kubernetes expands $(UI_BASE_URL); with no base URL the value
+          # starts with "/" and the script posts no link.
+          - name: UI_BASE_URL
+            valueFrom:
+              configMapKeyRef:
+                name: {{ .Values.configMapName }}
+                key: workflowsUiBaseUrl
           - name: WF_URL
-            {{- with .Values.workflowsUiBaseUrl }}
-            value: "{{ trimSuffix "/" . }}/workflows/{{`{{workflow.namespace}}/{{workflow.name}}`}}"
-            {{- else }}
-            value: ""
-            {{- end }}
+            value: "$(UI_BASE_URL)/workflows/{{`{{workflow.namespace}}/{{workflow.name}}`}}"
         command: [sh, -c]
         args:
           - |
@@ -114,9 +117,15 @@ spec:
           - name: WF_NAME
             value: "{{`{{workflow.name}}`}}"
           - name: GIT_USER_NAME
-            value: {{ .Values.gitUser.name | quote }}
+            valueFrom:
+              configMapKeyRef:
+                name: {{ .Values.configMapName }}
+                key: gitUserName
           - name: GIT_USER_EMAIL
-            value: {{ .Values.gitUser.email | quote }}
+            valueFrom:
+              configMapKeyRef:
+                name: {{ .Values.configMapName }}
+                key: gitUserEmail
         command: [sh, -c]
         args:
           - |

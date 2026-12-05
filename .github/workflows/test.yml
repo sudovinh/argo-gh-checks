@@ -18,7 +18,7 @@ jobs:
       - uses: azure/setup-helm@v4
         with:
           version: v3.20.2
-      # yq (mikefarah v4), jq and shellcheck come with the runner image.
+      # yq (mikefarah v4), jq, kubectl and shellcheck come with the runner image.
       - name: Tool versions
         run: helm version --short && yq --version && jq --version && shellcheck --version | head -2
       - run: make test

@@ -106,20 +106,18 @@ spec:
                       value: overridden-by-parameters
                     - name: image
                       value: {{ $r.image | quote }}
-                    # Commands are base64 (docs/design.md); decode with
-                    # yq '.[].command_b64 | @base64d'.
                     - name: checks
-                      value: {{ include "agc.checksJson" $r | squote }}
+                      value: {{ include "agc.checksJson" $r | quote }}
                     - name: context
                       value: {{ default $.Values.statusContext $r.context | quote }}
                     - name: badge
                       value: {{ and $push (default false $r.badge) | toString | quote }}
                     - name: clone_depth
                       value: {{ ternary (include "agc.afterSuccessCloneDepth" $r) (include "agc.cloneDepth" $r) (not (not $after)) | quote }}
-                    - name: after_success_b64
-                      value: {{ ternary (b64enc (dig "command" "" (default (dict) $r.afterSuccess))) "" (not (not $after)) | quote }}
-                    - name: env_b64
-                      value: {{ ternary (join "\n" $envLines | b64enc) "" (gt (len $envLines) 0) | quote }}
+                    - name: after_success
+                      value: {{ ternary (dig "command" "" (default (dict) $r.afterSuccess)) "" (not (not $after)) | quote }}
+                    - name: env
+                      value: {{ join "\n" $envLines | quote }}
           parameters:
             - src:
                 dependencyName: {{ $kind }}

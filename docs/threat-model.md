@@ -25,7 +25,7 @@
   the secret must never be blank.
 - **No webhook data in shell text.** Only `sha` comes from the event. It
   reaches scripts as an env var and must be 40 lowercase hex characters.
-  Commands come from chart values, base64-encoded.
+  Commands come from the Sensor (chart values, or your own manifest).
 - **Anchored filters.** Repo and branch names are anchored and
   regex-escaped, so `example-org/app` does not match `example-org/app-old`.
 - **Fork PRs off by default.** A fork PR's head repo differs from the base

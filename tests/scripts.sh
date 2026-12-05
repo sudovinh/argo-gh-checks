@@ -23,7 +23,7 @@ for s in git-clone github-status badge run-check after-success; do
   if grep -q '{{' "$work/$s.sh"; then fail "$s: no {{ in script"; else pass "$s: no {{ in script"; fi
 done
 eq "ALLOWED_OWNERS rendered" \
-  "$(yq 'select(.metadata.name == "ci-lib") | .spec.templates[0].container.env[] | select(.name == "ALLOWED_OWNERS") | .value' "$rendered")" \
+  "$(yq 'select(.kind == "ConfigMap") | .data.allowedOwners' "$rendered")" \
   "example-org other-org"
 
 # Stubs: log every call and the git auth env, never touch the network.
@@ -117,6 +117,9 @@ not_logged "token never in argv" "$token"
 eq "token sent from a header file" "$(cat "$work/auth")" "Authorization: Bearer $token"
 st STATE=Succeeded WF_URL=
 eq "Succeeded -> success, no link when no UI url" "$(jq -c . "$work/body")" \
+  '{"state":"success","context":"ci/app","description":"all checks passed"}'
+st STATE=Succeeded WF_URL=/workflows/ci/app-pr-x
+eq "no link when the UI base URL is empty" "$(jq -c . "$work/body")" \
   '{"state":"success","context":"ci/app","description":"all checks passed"}'
 st STATE=Error WF_URL=
 eq "Error -> failure" "$(jq -r .state "$work/body")" failure

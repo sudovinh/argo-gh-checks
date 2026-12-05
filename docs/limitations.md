@@ -21,11 +21,10 @@
   (`threat-model.md`).
 - **Owner match is case-sensitive.** `github.allowedOwners` must match the
   owner's case as GitHub sends it in `repository.full_name`.
-- **Encoded parameters.** Commands, after-success and env show as base64 in
-  the Workflow's parameters. Pod logs print the decoded command.
-- **Plain commands in hand runs.** A hand-submitted `command` (not
-  `command_b64`) still goes through Argo's escaping and must not contain
-  double quotes.
+- **Check names must be unique.** A check's command is looked up by name;
+  the chart refuses duplicates, a hand-written Sensor is not checked.
+- **Kustomize Sensors are unvalidated.** The chart's render-time checks and
+  generated filters do not apply to a Sensor you write yourself.
 - **No per-check security settings.** Every check runs with the same
   security context, so a Chromium check cannot get a seccomp profile that
   allows its sandbox.

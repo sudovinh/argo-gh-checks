@@ -1,0 +1,147 @@
+# Generated from examples/tofu/values.yaml by `make manifests`: what the
+# chart renders for that repo. Copy it and edit repo, image and checks.
+# Source: argo-gh-checks/templates/sensor.yaml
+# example-org/infrastructure events -> repo-checks Workflow.
+# Only `sha` comes from the webhook (parameter 1); repo, image and checks
+# are fixed here. Each trigger names its one dependency in `conditions`, so
+# a PR event never waits for a push event. Filters are anchored: argo-events
+# string filters are regexp.Match, a substring match.
+apiVersion: argoproj.io/v1alpha1
+kind: Sensor
+metadata:
+  name: infrastructure-checks
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+spec:
+  template:
+    serviceAccountName: argo-gh-checks-sensor
+  dependencies:
+    # New commits on a PR only: closed/labeled/edited etc. don't run.
+    - name: pr
+      eventSourceName: github
+      eventName: github
+      filters:
+        dataLogicalOperator: and
+        data:
+          - path: body.repository.full_name
+            type: string
+            value:
+              - "^example-org/infrastructure$"
+          - path: body.action
+            type: string
+            value:
+              - ^opened$
+              - ^synchronize$
+              - ^reopened$
+          # Head branch in this repo, not a fork: fork PRs would run a
+          # stranger's code in the cluster.
+          - path: body.pull_request.head.repo.full_name
+            type: string
+            value:
+              - "^example-org/infrastructure$"
+    # Branch pushes; tags and branch deletion (after = zeros) don't run.
+    - name: push
+      eventSourceName: github
+      eventName: github
+      filters:
+        dataLogicalOperator: and
+        data:
+          - path: body.repository.full_name
+            type: string
+            value:
+              - "^example-org/infrastructure$"
+          - path: body.ref
+            type: string
+            value:
+              - "^refs/heads/main$"
+          - path: body.after
+            type: string
+            comparator: "!="
+            value:
+              - "0000000000000000000000000000000000000000"
+  triggers:
+    - template:
+        name: checks-pr
+        conditions: pr
+        argoWorkflow:
+          operation: submit
+          source:
+            resource:
+              apiVersion: argoproj.io/v1alpha1
+              kind: Workflow
+              metadata:
+                generateName: infrastructure-pr-
+                namespace: ci
+                labels:
+                  app.kubernetes.io/name: argo-gh-checks
+              spec:
+                workflowTemplateRef:
+                  name: repo-checks
+                arguments:
+                  parameters:
+                    - name: repo
+                      value: "example-org/infrastructure"
+                    - name: sha
+                      value: overridden-by-parameters
+                    - name: image
+                      value: "registry.example.com/ci/tofu-ci:1.0.0"
+                    - name: checks
+                      value: "[{\"command\":\"cd terraform/network \\u0026\\u0026 tofu fmt -check -recursive \\u0026\\u0026 tofu init -backend=false -input=false \\u0026\\u0026 tofu validate\",\"name\":\"tofu-network\"},{\"command\":\"cd terraform/dns \\u0026\\u0026 tofu fmt -check -recursive \\u0026\\u0026 tofu init -backend=false -input=false \\u0026\\u0026 tofu validate\",\"name\":\"tofu-dns\"},{\"command\":\"yamllint -c .yamllint.yml config\",\"name\":\"yamllint\"}]"
+                    - name: context
+                      value: "argo-gh-checks"
+                    - name: badge
+                      value: "false"
+                    - name: clone_depth
+                      value: "1"
+                    - name: after_success
+                      value: ""
+                    - name: env
+                      value: "TF_DATA_DIR=/tmp/tf-data"
+          parameters:
+            - src:
+                dependencyName: pr
+                dataKey: body.pull_request.head.sha
+              dest: spec.arguments.parameters.1.value
+    - template:
+        name: checks-push
+        conditions: push
+        argoWorkflow:
+          operation: submit
+          source:
+            resource:
+              apiVersion: argoproj.io/v1alpha1
+              kind: Workflow
+              metadata:
+                generateName: infrastructure-push-
+                namespace: ci
+                labels:
+                  app.kubernetes.io/name: argo-gh-checks
+              spec:
+                workflowTemplateRef:
+                  name: repo-checks
+                arguments:
+                  parameters:
+                    - name: repo
+                      value: "example-org/infrastructure"
+                    - name: sha
+                      value: overridden-by-parameters
+                    - name: image
+                      value: "registry.example.com/ci/tofu-ci:1.0.0"
+                    - name: checks
+                      value: "[{\"command\":\"cd terraform/network \\u0026\\u0026 tofu fmt -check -recursive \\u0026\\u0026 tofu init -backend=false -input=false \\u0026\\u0026 tofu validate\",\"name\":\"tofu-network\"},{\"command\":\"cd terraform/dns \\u0026\\u0026 tofu fmt -check -recursive \\u0026\\u0026 tofu init -backend=false -input=false \\u0026\\u0026 tofu validate\",\"name\":\"tofu-dns\"},{\"command\":\"yamllint -c .yamllint.yml config\",\"name\":\"yamllint\"}]"
+                    - name: context
+                      value: "argo-gh-checks"
+                    - name: badge
+                      value: "true"
+                    - name: clone_depth
+                      value: "1"
+                    - name: after_success
+                      value: ""
+                    - name: env
+                      value: "TF_DATA_DIR=/tmp/tf-data"
+          parameters:
+            - src:
+                dependencyName: push
+                dataKey: body.after
+              dest: spec.arguments.parameters.1.value

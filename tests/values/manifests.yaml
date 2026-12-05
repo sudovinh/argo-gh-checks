@@ -1,0 +1,5 @@
+# Values `make manifests` renders the Kustomize base with: chart defaults.
+# The owner is a placeholder the chart's validation needs; the generated
+# ConfigMap ships with an empty allowlist, so nothing runs until it is set.
+github:
+  allowedOwners: [placeholder]

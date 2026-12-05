@@ -3,8 +3,9 @@
 <!-- OWNER: opening paragraph goes here. -->
 > **TODO (owner):** opening paragraph.
 
-A Helm chart that runs GitHub PR and push checks on Argo Workflows, started
-by Argo Events, with results posted as commit statuses. No CI runners.
+Runs GitHub PR and push checks on Argo Workflows, started by Argo Events,
+with results posted as commit statuses. No CI runners. Installs as a Helm
+chart or a Kustomize base; both ship the same objects.
 
 ## Requirements
 
@@ -59,12 +60,37 @@ Then add a webhook to the repo with push and pull request events
 (`docs/runbook.md`, "Onboard a repo"). Every value is documented in
 [`values.yaml`](charts/argo-gh-checks/values.yaml).
 
+### With Kustomize
+
+`manifests/` is the chart rendered with its defaults, minus the Sensors.
+Point a kustomization at it, patch your settings into the
+`argo-gh-checks-config` ConfigMap, and add one Sensor per repo, copied from
+[`examples/kustomize/`](examples/kustomize/):
+
+```yaml
+namespace: ci
+resources:
+  - github.com/OWNER/argo-gh-checks//manifests?ref=v0.1.0
+  - sensor.yaml
+patches:
+  - target: {kind: ConfigMap, name: argo-gh-checks-config}
+    patch: |-
+      - op: replace
+        path: /data/allowedOwners
+        value: example-org
+```
+
+The chart validates its values and writes the Sensor filters for you. With
+Kustomize the Sensor is yours: keep its filters anchored and its repo name
+regex-escaped, as the example does (`docs/threat-model.md`).
+
 ## Tests
 
 `make test` needs helm, yq v4, jq and bash, and no cluster. It lints the
 chart, asserts on rendered manifests, runs the rendered step scripts against
-stub git and curl, checks the Sensor filters against sample payloads, and
-compares renders with `tests/golden/`.
+stub git and curl, checks the Sensor filters against sample payloads,
+compares renders with `tests/golden/`, and fails if `manifests/` has drifted
+from the chart (`make manifests` regenerates it).
 
 ## Docs
 
@@ -73,7 +99,7 @@ compares renders with `tests/golden/`.
 - [Failure modes](docs/failure-modes.md)
 - [Runbook](docs/runbook.md)
 - [Limitations](docs/limitations.md)
-- Examples: [OpenTofu](examples/tofu/), [Go + Node + headless Chromium](examples/go-node-chromium/)
+- Examples: [OpenTofu](examples/tofu/), [Go + Node + headless Chromium](examples/go-node-chromium/), [Kustomize](examples/kustomize/)
 
 ## License
 
