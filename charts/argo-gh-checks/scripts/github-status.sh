@@ -30,12 +30,13 @@ else
   link=""
 fi
 [ -s "$TOKEN_FILE" ] || die "no GitHub token at $TOKEN_FILE"
+tmp=${TMPDIR:-/tmp}
 umask 077
-printf 'Authorization: Bearer %s\n' "$(tr -d ' \r\n' < "$TOKEN_FILE")" > /tmp/auth
+printf 'Authorization: Bearer %s\n' "$(tr -d ' \r\n' < "$TOKEN_FILE")" > "$tmp/auth"
 body=$(printf '{"state":"%s","context":"%s","description":"%s"%s}' \
   "$s" "$CONTEXT" "$DESCRIPTION" "$link")
-curl -sS --fail-with-body --retry 3 -o /tmp/out \
-  -H @/tmp/auth -H 'Accept: application/vnd.github+json' \
+curl -sS --fail-with-body --retry 3 -o "$tmp/out" \
+  -H "@$tmp/auth" -H 'Accept: application/vnd.github+json' \
   -d "$body" "https://api.github.com/repos/$REPO/statuses/$SHA" \
-  || { cat /tmp/out; echo; die "status post failed (token expired?)"; }
+  || { cat "$tmp/out"; echo; die "status post failed (token expired?)"; }
 echo "posted $CONTEXT=$s for $SHA"

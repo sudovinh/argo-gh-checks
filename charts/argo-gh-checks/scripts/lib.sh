@@ -38,6 +38,8 @@ git_auth() {
 # empty encoded value falls back to the plain one, for hand-submitted runs.
 decode_command() {
   if [ -n "${2:-}" ]; then
+    # Some base64 builds decode garbage leniently; check the alphabet first.
+    case "$2" in *[!A-Za-z0-9+/=]*) die "bad base64 command";; esac
     printf '%s' "$2" | base64 -d 2>/dev/null || die "bad base64 command"
   else
     printf '%s' "$1"
@@ -48,6 +50,7 @@ decode_command() {
 # line is exported as one word, never evaluated.
 export_env() {
   [ -n "${ENV_B64:-}" ] || return 0
+  case "$ENV_B64" in *[!A-Za-z0-9+/=]*) die "bad base64 env";; esac
   envs=$(printf '%s' "$ENV_B64" | base64 -d 2>/dev/null) || die "bad base64 env"
   while IFS= read -r kv; do
     [ -n "$kv" ] || continue

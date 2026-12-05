@@ -38,7 +38,7 @@ no escaping layer between here and bash can change them (docs/design.md).
 {{- define "agc.checksJson" -}}
 {{- $out := list -}}
 {{- range .checks -}}
-{{- $c := dict "name" .name "command_b64" (b64enc .command) -}}
+{{- $c := dict "name" .name "command_b64" (b64enc (toString .command)) -}}
 {{- if .timeout }}{{ $_ := set $c "timeout" .timeout }}{{ end -}}
 {{- if .memory }}{{ $_ := set $c "memory" .memory }}{{ end -}}
 {{- $out = append $out $c -}}

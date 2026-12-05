@@ -1,0 +1,40 @@
+# Values the render, script and filter tests run against. Covers every
+# per-repo option, regex metacharacters in names, and double quotes.
+workflowsUiBaseUrl: https://workflows.example.com/
+github:
+  allowedOwners: [example-org, other-org]
+repos:
+  - repo: example-org/infra.tf
+    image: registry.example.com/infra-ci:1.0.0
+    env:
+      - {name: TF_DATA_DIR, value: /tmp/tf-data}
+    checks:
+      - name: fmt
+        command: tofu fmt -check -recursive
+      - name: quotes
+        command: test -z "$(gofmt -l .)" && echo 'single' && printf '%s\n' "a \"b\""
+        timeout: 20m
+        memory: 2Gi
+    badge: true
+  - repo: other-org/app
+    name: app
+    image: registry.example.com/app-ci:2.0.0
+    context: ci/app
+    checks:
+      - name: test
+        command: make test
+    events:
+      pullRequest: true
+      forkPullRequests: true
+      pushBranches: [main, release/v1]
+    afterSuccess:
+      command: scripts/release.sh "patch"
+      cloneDepth: 0
+  - repo: example-org/push-only
+    image: registry.example.com/push-ci:1
+    checks:
+      - name: build
+        command: make
+    events:
+      pullRequest: false
+      pushBranches: [main]

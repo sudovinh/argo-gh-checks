@@ -1,0 +1,36 @@
+# Offline tests: no cluster. Needs helm 3, yq v4, jq, bash; shellcheck is
+# used when installed.
+.DEFAULT_GOAL := test
+CHART := charts/argo-gh-checks
+SHELL := bash
+
+.PHONY: test lint shellcheck render scripts filters golden-check golden
+
+test: lint shellcheck render scripts filters golden-check ## Run every test
+
+lint: ## helm lint with each example
+	helm lint --strict $(CHART) -f tests/values/test.yaml
+	helm lint --strict $(CHART) -f examples/tofu/values.yaml
+	helm lint --strict $(CHART) -f examples/go-node-chromium/values.yaml
+
+# Step scripts are POSIX sh (busybox in the git/curl images).
+shellcheck: ## shellcheck the step scripts and tests, if installed
+	@if command -v shellcheck >/dev/null; then \
+	  (cd $(CHART)/scripts && for f in *.sh; do [ $$f = lib.sh ] || cat lib.sh $$f | shellcheck -s sh -e SC2034 - || exit 1; done) && \
+	  shellcheck -x tests/*.sh && echo "shellcheck: OK"; \
+	else echo "shellcheck: not installed, skipped"; fi
+
+render: ## Assertions on rendered manifests
+	tests/render.sh
+
+scripts: ## Run the rendered step scripts with stub git/curl
+	tests/scripts.sh
+
+filters: ## Sensor filters against sample payloads
+	tests/sensor-filters.sh
+
+golden-check: ## Rendered output matches tests/golden
+	tests/golden.sh
+
+golden: ## Regenerate tests/golden after an intended change
+	tests/golden.sh --update
