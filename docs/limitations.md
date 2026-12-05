@@ -1,0 +1,35 @@
+# Limitations
+
+- **github.com only.** URLs for git and the API are fixed. GitHub Enterprise
+  Server would need both made configurable.
+- **One commit status per run.** All checks report as one context. There are
+  no per-check statuses, no Check Runs, no annotations, and no re-run button
+  in the GitHub UI. Re-run by redelivering the webhook or by hand.
+- **Checks change with the chart, not the PR.** A PR cannot add or change a
+  check and test it before merge.
+- **No cache.** Every run downloads modules and packages and builds from
+  scratch. A cold run of the Go + Chromium example took about 16 minutes
+  in-cluster (browser check 15.5, server 11) against 14.7 and 6.6 minutes on
+  GitHub-hosted runners.
+- **No cancellation.** A new push does not stop the previous run of the same
+  PR.
+- **Fork PRs are off by default.** Turning them on runs strangers' code in
+  the cluster. There is no approval step.
+- **One node per run.** The shared ReadWriteOnce volume pins a run's pods to
+  one node, so a run's parallelism is bounded by that node.
+- **One token for every repo.** Scope it as narrowly as your setup allows
+  (`threat-model.md`).
+- **Owner match is case-sensitive.** `github.allowedOwners` must match the
+  owner's case as GitHub sends it in `repository.full_name`.
+- **Encoded parameters.** Commands, after-success and env show as base64 in
+  the Workflow's parameters. Pod logs print the decoded command.
+- **Plain commands in hand runs.** A hand-submitted `command` (not
+  `command_b64`) still goes through Argo's escaping and must not contain
+  double quotes.
+- **No per-check security settings.** Every check runs with the same
+  security context, so a Chromium check cannot get a seccomp profile that
+  allows its sandbox.
+- **Lost webhooks stay lost.** GitHub does not retry failed deliveries.
+- **Not yet run in a cluster in this form.** The templates come from a
+  working setup, but this chart's renders are verified offline only. See
+  `runbook.md`, "Verify a new install".

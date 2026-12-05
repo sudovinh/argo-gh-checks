@@ -1,0 +1,80 @@
+# argo-gh-checks
+
+<!-- OWNER: opening paragraph goes here. -->
+> **TODO (owner):** opening paragraph.
+
+A Helm chart that runs GitHub PR and push checks on Argo Workflows, started
+by Argo Events, with results posted as commit statuses. No CI runners.
+
+## Requirements
+
+- Argo Workflows (v3.4 or later, for `workflowtaskresults` executor RBAC
+  and expression templates) watching the install namespace.
+- Argo Events with an EventBus in that namespace, and a GitHub EventSource
+  (the chart can create one).
+- A webhook endpoint GitHub can reach over HTTPS.
+- A GitHub token in a Secret, and one tools image per repo with `bash`,
+  `base64` and the repo's tools, runnable as uid 1000.
+
+## Flow
+
+```mermaid
+flowchart LR
+  gh[GitHub repo] -- "push / pull_request webhook (HMAC)" --> es[EventSource]
+  es --> bus[(EventBus)]
+  bus --> sensor["Sensor per repo<br/>anchored filters"]
+  sensor -- "submit, sha only" --> wf[repo-checks Workflow]
+  wf --> pending[status: pending]
+  pending --> clone[git-clone at sha]
+  clone --> c1[check 1]
+  clone --> c2[check 2]
+  clone --> cn[check n]
+  c1 & c2 & cn --> after["after-success<br/>(push runs, optional)"]
+  after --> exit["exit handler:<br/>status success/failure, badge"]
+  exit -- commit status --> gh
+```
+
+## Quickstart
+
+```sh
+kubectl create namespace ci
+kubectl -n ci create secret generic github-token --from-file=token=/dev/stdin  # paste, then Ctrl-D
+cat > my-values.yaml <<'EOF'
+workflowsUiBaseUrl: https://workflows.example.com
+repos:
+  - repo: example-org/app
+    image: registry.example.com/ci/app-ci:1.0.0
+    checks:
+      - name: lint
+        command: make lint
+      - name: test
+        command: make test
+        timeout: 20m
+        memory: 2Gi
+EOF
+helm upgrade --install argo-gh-checks charts/argo-gh-checks -n ci -f my-values.yaml
+```
+
+Then add a webhook to the repo with push and pull request events
+(`docs/runbook.md`, "Onboard a repo"). Every value is documented in
+[`values.yaml`](charts/argo-gh-checks/values.yaml).
+
+## Tests
+
+`make test` needs helm, yq v4, jq and bash, and no cluster. It lints the
+chart, asserts on rendered manifests, runs the rendered step scripts against
+stub git and curl, checks the Sensor filters against sample payloads, and
+compares renders with `tests/golden/`.
+
+## Docs
+
+- [Design](docs/design.md): how it works and what was rejected.
+- [Threat model](docs/threat-model.md)
+- [Failure modes](docs/failure-modes.md)
+- [Runbook](docs/runbook.md)
+- [Limitations](docs/limitations.md)
+- Examples: [OpenTofu](examples/tofu/), [Go + Node + headless Chromium](examples/go-node-chromium/)
+
+## License
+
+Apache-2.0

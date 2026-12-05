@@ -1,0 +1,105 @@
+# Runbook
+
+Commands assume the namespace `ci` and the default names in `values.yaml`.
+
+## Install
+
+1. Argo Workflows and Argo Events watch the namespace, and it has an
+   EventBus.
+2. Create the token Secret. The token needs repo read, commit status
+   write, and contents write if you use `badge` or `afterSuccess`:
+
+   ```sh
+   kubectl -n ci create secret generic github-token --from-file=token=/dev/stdin
+   ```
+
+3. With `eventSource.create=true`, create the webhook secret too, never
+   empty, and expose the Service `github-eventsource-svc` port 12000 at a
+   public HTTPS URL.
+4. `helm upgrade --install argo-gh-checks charts/argo-gh-checks -n ci -f my-values.yaml`
+
+## Onboard a repo
+
+1. Build a tools image with everything the checks need, runnable as uid
+   1000 with `bash` and `base64`. See `examples/*/Dockerfile`.
+2. Add an entry to `repos[]`. Run `make test` if you keep values in this
+   repo, or `helm template` to see the Sensor.
+3. In the repo: Settings, Webhooks, Add. Payload URL is the EventSource's
+   public URL plus `eventSource.endpoint`, content type `application/json`,
+   the shared secret, events "Pushes" and "Pull requests".
+4. For a private repo, give the token's account read access (write for
+   `badge` or `afterSuccess`).
+5. Open a PR. The status `statusContext` should go `pending`, then
+   `success` or `failure`.
+
+## Verify a new install
+
+The command encoding is tested offline only. On first install, check in the
+cluster:
+
+1. A check whose command contains double quotes, `$(...)` and single quotes
+   (the `quotes` check in `tests/values/test.yaml`) prints exactly that
+   command after `==>` in its pod log and passes.
+2. The `timeout` and `memory` defaults apply to a check that sets neither:
+   `kubectl get pod -o yaml` shows the memory limit, and the node's
+   `timeout` matches.
+3. A hand-submitted run with a plain `command` (no `command_b64`) runs it.
+4. A push run with `afterSuccess` runs it once, after all checks, and a PR
+   run does not.
+5. `env_b64` values appear in the check pod's environment.
+6. The status links to the run when `workflowsUiBaseUrl` is set.
+7. A PR from a fork starts no Workflow (Sensor logs show the filter drop).
+
+## Run checks by hand
+
+After an outage, or to re-run a commit. This takes the checks from the
+rendered Sensor, so the commands stay encoded:
+
+```sh
+checks=$(helm template argo-gh-checks charts/argo-gh-checks -f my-values.yaml \
+  | yq -N 'select(.kind == "Sensor" and .metadata.name == "infra-checks")
+      | .spec.triggers[0].template.argoWorkflow.source.resource.spec.arguments.parameters[]
+      | select(.name == "checks") | .value')
+argo submit -n ci --from workflowtemplate/repo-checks \
+  -p repo=example-org/infra -p sha=<full sha> \
+  -p image=registry.example.com/ci/infra-ci:1.0.0 -p checks="$checks" --wait
+```
+
+Add `-p clone_depth=0 -p after_success_b64=$(printf %s 'scripts/release.sh patch' | base64)`
+to run a release step. A quick one-off check can use a plain command:
+`-p checks='[{"name":"lint","command":"make lint"}]'` (no double quotes).
+
+## Read the commands of a run
+
+```sh
+argo get -n ci <workflow> -o json | jq -r '.spec.arguments.parameters[] | select(.name == "checks") | .value' \
+  | yq -p json '.[] | .name + ": " + (.command_b64 | @base64d)'
+```
+
+## No status on a PR
+
+1. Repo, Settings, Webhooks, Recent Deliveries: was it delivered, what
+   response code? Redeliver if it failed.
+2. EventSource pod logs: signature errors mean the secrets differ.
+3. Sensor pod logs: was the event dropped by a filter? Check the repo name,
+   the action, the branch, and whether the PR came from a fork.
+4. `argo list -n ci`: did a Workflow start? If so, `argo logs` on its
+   failed step. `status-pending` failing means the token.
+
+## Rotate the token
+
+Update the Secret's `token` key. Pods read it when they start, so nothing
+needs a restart. Runs that failed meanwhile need a redeliver or a manual
+run.
+
+## Update a tools image
+
+Build and push a new tag, then change `image` in the repo's values and
+upgrade the release. For the Go example, bump `ROD_VERSION` with the rod
+version in the repo's `go.mod`, or the browser check downloads Chromium on
+every run.
+
+## Change a check
+
+Edit the repo's `checks` in values and upgrade. Runs already started keep
+the old list: it is a parameter of each Workflow.
