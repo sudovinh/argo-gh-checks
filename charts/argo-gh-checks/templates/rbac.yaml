@@ -1,0 +1,83 @@
+{{- if .Values.sensor.serviceAccount.create }}
+# Identity the Sensors submit Workflows with.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.sensor.serviceAccount.name }}
+  namespace: {{ include "agc.namespace" . }}
+  labels:
+    {{- include "agc.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Values.sensor.serviceAccount.name }}
+  namespace: {{ include "agc.namespace" . }}
+  labels:
+    {{- include "agc.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [workflows]
+    verbs: [create, get, list]
+  - apiGroups: [argoproj.io]
+    resources: [workflowtemplates]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Values.sensor.serviceAccount.name }}
+  namespace: {{ include "agc.namespace" . }}
+  labels:
+    {{- include "agc.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Values.sensor.serviceAccount.name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.sensor.serviceAccount.name }}
+    namespace: {{ include "agc.namespace" . }}
+{{- end }}
+{{- if .Values.workflow.serviceAccount.create }}
+---
+# Identity the workflow pods run as. The Argo executor (v3.4+) reports step
+# results through workflowtaskresults; the pods need nothing else from the
+# API server.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.workflow.serviceAccount.name }}
+  namespace: {{ include "agc.namespace" . }}
+  labels:
+    {{- include "agc.labels" . | nindent 4 }}
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Values.workflow.serviceAccount.name }}
+  namespace: {{ include "agc.namespace" . }}
+  labels:
+    {{- include "agc.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [argoproj.io]
+    resources: [workflowtaskresults]
+    verbs: [create, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Values.workflow.serviceAccount.name }}
+  namespace: {{ include "agc.namespace" . }}
+  labels:
+    {{- include "agc.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Values.workflow.serviceAccount.name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.workflow.serviceAccount.name }}
+    namespace: {{ include "agc.namespace" . }}
+{{- end }}

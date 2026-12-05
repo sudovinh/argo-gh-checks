@@ -1,0 +1,130 @@
+{{- include "agc.validate" . -}}
+{{- range $r := .Values.repos }}
+{{- $name := include "agc.repoName" $r }}
+{{- $ev := include "agc.events" $r | fromYaml }}
+{{- $repoRe := printf "^%s$" (regexQuoteMeta $r.repo) }}
+---
+# {{ $r.repo }} events -> {{ $.Values.workflowTemplates.checksName }} Workflow.
+# Only `sha` comes from the webhook (parameter 1); repo, image and checks
+# are fixed here. Each trigger names its one dependency in `conditions`, so
+# a PR event never waits for a push event. Filters are anchored: argo-events
+# string filters are regexp.Match, a substring match.
+apiVersion: argoproj.io/v1alpha1
+kind: Sensor
+metadata:
+  name: {{ $name }}-checks
+  namespace: {{ include "agc.namespace" $ }}
+  labels:
+    {{- include "agc.labels" $ | nindent 4 }}
+spec:
+  {{- with $.Values.sensor.eventBusName }}
+  eventBusName: {{ . }}
+  {{- end }}
+  template:
+    serviceAccountName: {{ $.Values.sensor.serviceAccount.name }}
+  dependencies:
+    {{- if $ev.pullRequest }}
+    # New commits on a PR only: closed/labeled/edited etc. don't run.
+    - name: pr
+      eventSourceName: {{ $.Values.eventSource.name }}
+      eventName: {{ $.Values.eventSource.eventName }}
+      filters:
+        dataLogicalOperator: and
+        data:
+          - path: body.repository.full_name
+            type: string
+            value:
+              - {{ $repoRe | quote }}
+          - path: body.action
+            type: string
+            value:
+              - ^opened$
+              - ^synchronize$
+              - ^reopened$
+          {{- if not $ev.forkPullRequests }}
+          # Head branch in this repo, not a fork: fork PRs would run a
+          # stranger's code in the cluster.
+          - path: body.pull_request.head.repo.full_name
+            type: string
+            value:
+              - {{ $repoRe | quote }}
+          {{- end }}
+    {{- end }}
+    {{- if $ev.pushBranches }}
+    # Branch pushes; tags and branch deletion (after = zeros) don't run.
+    - name: push
+      eventSourceName: {{ $.Values.eventSource.name }}
+      eventName: {{ $.Values.eventSource.eventName }}
+      filters:
+        dataLogicalOperator: and
+        data:
+          - path: body.repository.full_name
+            type: string
+            value:
+              - {{ $repoRe | quote }}
+          - path: body.ref
+            type: string
+            value:
+              {{- range $ev.pushBranches }}
+              - {{ printf "^refs/heads/%s$" (regexQuoteMeta .) | quote }}
+              {{- end }}
+          - path: body.after
+            type: string
+            comparator: "!="
+            value:
+              - "0000000000000000000000000000000000000000"
+    {{- end }}
+  triggers:
+    {{- range $kind := list "pr" "push" }}
+    {{- if or (and (eq $kind "pr") $ev.pullRequest) (and (eq $kind "push") $ev.pushBranches) }}
+    {{- $push := eq $kind "push" }}
+    {{- $after := and $push $r.afterSuccess }}
+    {{- $envLines := list }}
+    {{- range $r.env }}{{ $envLines = append $envLines (printf "%s=%s" .name (toString .value)) }}{{ end }}
+    - template:
+        name: checks-{{ $kind }}
+        conditions: {{ $kind }}
+        argoWorkflow:
+          operation: submit
+          source:
+            resource:
+              apiVersion: argoproj.io/v1alpha1
+              kind: Workflow
+              metadata:
+                generateName: {{ $name }}-{{ $kind }}-
+                namespace: {{ include "agc.namespace" $ }}
+                labels:
+                  {{- include "agc.labels" $ | nindent 18 }}
+              spec:
+                workflowTemplateRef:
+                  name: {{ $.Values.workflowTemplates.checksName }}
+                arguments:
+                  parameters:
+                    - name: repo
+                      value: {{ $r.repo | quote }}
+                    - name: sha
+                      value: overridden-by-parameters
+                    - name: image
+                      value: {{ $r.image | quote }}
+                    # Commands are base64 (docs/design.md); decode with
+                    # yq '.[].command_b64 | @base64d'.
+                    - name: checks
+                      value: {{ include "agc.checksJson" $r | squote }}
+                    - name: context
+                      value: {{ default $.Values.statusContext $r.context | quote }}
+                    - name: badge
+                      value: {{ and $push (default false $r.badge) | toString | quote }}
+                    - name: clone_depth
+                      value: {{ ternary (include "agc.afterSuccessCloneDepth" $r) (include "agc.cloneDepth" $r) (not (not $after)) | quote }}
+                    - name: after_success_b64
+                      value: {{ ternary (b64enc (dig "command" "" (default (dict) $r.afterSuccess))) "" (not (not $after)) | quote }}
+                    - name: env_b64
+                      value: {{ ternary (join "\n" $envLines | b64enc) "" (gt (len $envLines) 0) | quote }}
+          parameters:
+            - src:
+                dependencyName: {{ $kind }}
+                dataKey: {{ ternary "body.after" "body.pull_request.head.sha" $push }}
+              dest: spec.arguments.parameters.1.value
+    {{- end }}
+    {{- end }}
+{{- end }}

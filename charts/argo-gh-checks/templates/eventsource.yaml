@@ -1,0 +1,47 @@
+{{- if .Values.eventSource.create }}
+# GitHub webhook receiver. No apiToken on purpose: webhooks are added by hand
+# per repo (one URL + shared HMAC secret). With hook management off, the
+# repositories and events lists are inert; any validly signed delivery is
+# forwarded and the Sensors' anchored filters are the real guard. The
+# controller names the Service <name>-eventsource-svc.
+apiVersion: argoproj.io/v1alpha1
+kind: EventSource
+metadata:
+  name: {{ .Values.eventSource.name }}
+  namespace: {{ include "agc.namespace" . }}
+  labels:
+    {{- include "agc.labels" . | nindent 4 }}
+spec:
+  {{- with .Values.sensor.eventBusName }}
+  eventBusName: {{ . }}
+  {{- end }}
+  service:
+    ports:
+      - name: http
+        port: {{ .Values.eventSource.port }}
+        targetPort: {{ .Values.eventSource.port }}
+  github:
+    {{ .Values.eventSource.eventName }}:
+      repositories:
+        {{- range splitList " " (include "agc.owners" .) }}
+        - owner: {{ . }}
+          names: []
+        {{- end }}
+      webhook:
+        endpoint: {{ .Values.eventSource.endpoint }}
+        port: {{ .Values.eventSource.port | quote }}
+        method: POST
+        {{- with .Values.eventSource.url }}
+        url: {{ . }}
+        {{- end }}
+      webhookSecret:
+        name: {{ .Values.eventSource.webhookSecret.name }}
+        key: {{ .Values.eventSource.webhookSecret.key }}
+      events:
+        - push
+        - pull_request
+      active: true
+      contentType: json
+      # TLS terminates in front of the EventSource (ingress or tunnel).
+      insecure: true
+{{- end }}

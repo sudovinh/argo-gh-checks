@@ -1,0 +1,128 @@
+# Namespace for every object. Empty = the release namespace. Argo Workflows
+# and Argo Events must both watch it.
+namespace: ""
+
+github:
+  # Owners whose repos the pipeline may clone, post statuses to and push
+  # to. The token is only ever sent to https://github.com/<owner>/. Empty =
+  # the owners of `repos[]`. Every repo's owner must be listed.
+  allowedOwners: []
+  # Secret holding a GitHub token: a classic PAT with `repo` scope or a
+  # fine-grained token with Contents read (write for badge/afterSuccess)
+  # and Commit statuses write. Not created by the chart.
+  tokenSecret:
+    name: github-token
+    key: token
+
+# Commit status context shown on the PR. A repo can override it.
+statusContext: argo-gh-checks
+
+# Base URL of the Argo Workflows UI, linked from each commit status as
+# <baseUrl>/workflows/<namespace>/<name>. Empty = statuses carry no link.
+workflowsUiBaseUrl: ""
+
+# Identity for commits the pipeline makes (the badge branch).
+gitUser:
+  name: argo-gh-checks
+  email: argo-gh-checks@users.noreply.github.com
+
+workflowTemplates:
+  libName: ci-lib
+  checksName: repo-checks
+
+workflow:
+  serviceAccount:
+    # Creates a ServiceAccount with the Argo executor's minimum RBAC
+    # (workflowtaskresults). Set false to use an existing one.
+    create: true
+    name: argo-gh-checks-workflow
+  # Backstop for the whole run. Must cover the longest check timeout plus
+  # clone, image pulls and afterSuccess.
+  activeDeadlineSeconds: 2700
+  ttlSecondsAfterCompletion: 86400
+  podGCStrategy: OnWorkflowSuccess
+  # Every pod runs as this uid, so files the clone writes to the shared
+  # volume are readable by the check pods. The tools image must work as it.
+  runAsUser: 1000
+  runAsGroup: 1000
+  # Shared checkout. ReadWriteOnce with a node-local class keeps all pods of
+  # a run on the node that ran the clone.
+  volume:
+    size: 1Gi
+    storageClassName: ""
+  # Applied to every check unless the check sets its own.
+  checkDefaults:
+    timeout: 15m
+    memory: 1Gi
+  checkResources:
+    requests: {cpu: 200m, memory: 256Mi}
+  afterSuccessResources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
+images:
+  git: alpine/git:v2.54.1
+  curl: curlimages/curl:8.23.0
+
+stepResources:
+  gitClone:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 512Mi}
+  githubStatus:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+  badge:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+
+badge:
+  branch: badges
+  label: checks
+  file: checks.svg
+
+sensor:
+  serviceAccount:
+    # ServiceAccount the Sensors submit Workflows with, plus its Role.
+    create: true
+    name: argo-gh-checks-sensor
+  # Empty = the namespace's default EventBus.
+  eventBusName: ""
+
+# The EventSource the Sensors listen to. With create=false, set name and
+# eventName to match an existing GitHub EventSource.
+eventSource:
+  create: false
+  name: github
+  eventName: github
+  port: 12000
+  endpoint: /github
+  # Public URL GitHub posts to. Informational: hook management is off.
+  url: ""
+  # Shared HMAC secret. Must not be empty: an empty secret turns signature
+  # checking off.
+  webhookSecret:
+    name: github-webhook
+    key: secret
+
+# One Sensor per entry. See examples/ and docs/design.md.
+#
+#   - repo: example-org/infra        # owner/name, exact match
+#     name: infra                    # Sensor name prefix; default from repo
+#     image: ghcr.io/example-org/infra-ci:1.0.0
+#     context: ""                    # status context; default statusContext
+#     checks:                        # run in parallel, each `bash -ec`
+#       - name: fmt                  # [a-z0-9-]
+#         command: tofu fmt -check -recursive
+#         timeout: 15m               # optional
+#         memory: 1Gi                # optional, limit
+#     env: []                        # extra env for every check pod
+#     events:
+#       pullRequest: true            # opened/synchronize/reopened
+#       forkPullRequests: false      # PRs whose head is another repo
+#       pushBranches: [main]
+#     cloneDepth: 1                  # 0 = full history and tags
+#     badge: false                   # push runs update the badge branch
+#     afterSuccess:                  # push runs only, after all checks pass
+#       command: scripts/release.sh
+#       cloneDepth: 0
+repos: []

@@ -1,0 +1,243 @@
+# Generic repo checks: commit status `pending`, clone at the sha, run every
+# entry of `checks` in parallel in `image`, optionally run `after_success`
+# once they all pass, then post success/failure (and the badge if `badge` is
+# "true") from the exit handler. Submitted by a Sensor from this chart, or by
+# hand (docs/runbook.md). `checks`, `image` and `after_success_b64` are
+# trusted config; only `sha` comes from the webhook. Only the after-success
+# pod mounts the GitHub token; check pods run the repo's code and never do.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: {{ .Values.workflowTemplates.checksName }}
+  namespace: {{ include "agc.namespace" . }}
+  labels:
+    {{- include "agc.labels" . | nindent 4 }}
+spec:
+  entrypoint: main
+  onExit: exit-handler
+  serviceAccountName: {{ .Values.workflow.serviceAccount.name }}
+  activeDeadlineSeconds: {{ .Values.workflow.activeDeadlineSeconds }}
+  # One uid for every pod, so check pods can read what the clone wrote.
+  securityContext:
+    runAsUser: {{ .Values.workflow.runAsUser }}
+    runAsGroup: {{ .Values.workflow.runAsGroup }}
+    runAsNonRoot: true
+  arguments:
+    parameters:
+      - name: repo
+      - name: sha
+      - name: image
+      # JSON list of {"name", "command_b64"} plus optional "timeout" and
+      # "memory" (limit). "command" (plain) works for hand-submitted runs
+      # whose commands have no double quotes; see docs/design.md.
+      - name: checks
+      - name: context
+        value: {{ .Values.statusContext | quote }}
+      - name: badge
+        value: "false"
+      # 0 = full history and all tags.
+      - name: clone_depth
+        value: "1"
+      # Base64 command run once after every check passed. Empty = skipped;
+      # a failure fails the run.
+      - name: after_success_b64
+        value: ""
+      # Base64 of NAME=value lines, exported in check and after-success
+      # pods. The template is shared, so per-repo env travels here.
+      - name: env_b64
+        value: ""
+  # Node-local RWO storage binds on first use, so every pod of the run lands
+  # on the node that ran the clone.
+  volumeClaimTemplates:
+    - metadata:
+        name: work
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.workflow.volume.storageClassName }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.workflow.volume.size }}
+  # Not optional: without the token no status can post, so fail at once.
+  volumes:
+    - name: github-token
+      secret:
+        secretName: {{ .Values.github.tokenSecret.name }}
+        items:
+          - key: {{ .Values.github.tokenSecret.key }}
+            path: token
+  templates:
+    - name: main
+      steps:
+        - - name: status-pending
+            templateRef:
+              name: {{ .Values.workflowTemplates.libName }}
+              template: github-status
+            arguments:
+              parameters:
+                - name: repo
+                  value: "{{`{{workflow.parameters.repo}}`}}"
+                - name: sha
+                  value: "{{`{{workflow.parameters.sha}}`}}"
+                - name: state
+                  value: pending
+                - name: context
+                  value: "{{`{{workflow.parameters.context}}`}}"
+        - - name: clone
+            templateRef:
+              name: {{ .Values.workflowTemplates.libName }}
+              template: git-clone
+            arguments:
+              parameters:
+                - name: repo
+                  value: "{{`{{workflow.parameters.repo}}`}}"
+                - name: sha
+                  value: "{{`{{workflow.parameters.sha}}`}}"
+                - name: depth
+                  value: "{{`{{workflow.parameters.clone_depth}}`}}"
+        # Optional item fields use expressions: a plain {{`{{item.x}}`}} for a
+        # key the item lacks fails the step.
+        - - name: check
+            template: check
+            withParam: "{{`{{workflow.parameters.checks}}`}}"
+            arguments:
+              parameters:
+                - name: name
+                  value: "{{`{{item.name}}`}}"
+                - name: command_b64
+                  value: "{{`{{=item.command_b64 ?? ''}}`}}"
+                - name: command
+                  value: "{{`{{=item.command ?? ''}}`}}"
+                - name: timeout
+                  value: "{{`{{=item.timeout ?? '`}}{{ .Values.workflow.checkDefaults.timeout }}{{`'}}`}}"
+                - name: memory
+                  value: "{{`{{=item.memory ?? '`}}{{ .Values.workflow.checkDefaults.memory }}{{`'}}`}}"
+        # An expression, so the command is never spliced into `when` text.
+        - - name: after-success
+            template: after-success
+            when: "{{`{{=workflow.parameters.after_success_b64 != ''}}`}}"
+            arguments:
+              parameters:
+                - name: repo
+                  value: "{{`{{workflow.parameters.repo}}`}}"
+                - name: sha
+                  value: "{{`{{workflow.parameters.sha}}`}}"
+                - name: command_b64
+                  value: "{{`{{workflow.parameters.after_success_b64}}`}}"
+
+    # The command reaches the pod as an env var, not template text.
+    - name: check
+      inputs:
+        parameters:
+          - name: name
+          - name: command_b64
+          - name: command
+          - name: timeout
+          - name: memory
+      timeout: "{{`{{inputs.parameters.timeout}}`}}"
+      podSpecPatch: '{"containers":[{"name":"main","resources":{"limits":{"memory":"{{`{{inputs.parameters.memory}}`}}"}}}]}'
+      container:
+        image: "{{`{{workflow.parameters.image}}`}}"
+        env:
+          - name: CHECK_NAME
+            value: "{{`{{inputs.parameters.name}}`}}"
+          - name: COMMAND_B64
+            value: "{{`{{inputs.parameters.command_b64}}`}}"
+          - name: COMMAND
+            value: "{{`{{inputs.parameters.command}}`}}"
+          - name: WORK_DIR
+            value: /work
+          - name: RUN_DIR
+            value: /tmp/src
+          - name: HOME
+            value: /tmp
+          - name: ENV_B64
+            value: "{{`{{workflow.parameters.env_b64}}`}}"
+        command: [sh, -c]
+        args:
+          - |
+            {{- include "agc.script" (list . "run-check") | nindent 12 }}
+        # Memory limit: podSpecPatch above.
+        resources:
+          {{- toYaml .Values.workflow.checkResources | nindent 10 }}
+        volumeMounts:
+          - name: work
+            mountPath: /work
+            readOnly: true
+
+    # The one pod with the token. One at a time per repo, so two pushes
+    # can't race (e.g. for a release tag).
+    - name: after-success
+      inputs:
+        parameters:
+          - name: repo
+          - name: sha
+          - name: command_b64
+      synchronization:
+        mutexes:
+          - name: "{{ .Values.workflowTemplates.checksName }}-after-success-{{`{{=sprig.replace('/', '.', inputs.parameters.repo)}}`}}"
+      container:
+        image: "{{`{{workflow.parameters.image}}`}}"
+        env:
+          {{- include "agc.scriptEnv" . | nindent 10 }}
+          - name: REPO
+            value: "{{`{{inputs.parameters.repo}}`}}"
+          - name: SHA
+            value: "{{`{{inputs.parameters.sha}}`}}"
+          - name: COMMAND_B64
+            value: "{{`{{inputs.parameters.command_b64}}`}}"
+          - name: COMMAND
+            value: ""
+          - name: ENV_B64
+            value: "{{`{{workflow.parameters.env_b64}}`}}"
+        command: [sh, -c]
+        args:
+          - |
+            {{- include "agc.script" (list . "after-success") | nindent 12 }}
+        resources:
+          {{- toYaml .Values.workflow.afterSuccessResources | nindent 10 }}
+        volumeMounts:
+          - name: work
+            mountPath: /work
+          - name: github-token
+            mountPath: /gh
+            readOnly: true
+
+    # Runs on success, failure and error, so the status never stays pending.
+    # Status first; the badge last with continueOn, so it can't change the
+    # result.
+    - name: exit-handler
+      steps:
+        - - name: status
+            templateRef:
+              name: {{ .Values.workflowTemplates.libName }}
+              template: github-status
+            arguments:
+              parameters:
+                - name: repo
+                  value: "{{`{{workflow.parameters.repo}}`}}"
+                - name: sha
+                  value: "{{`{{workflow.parameters.sha}}`}}"
+                - name: state
+                  value: "{{`{{workflow.status}}`}}"
+                - name: context
+                  value: "{{`{{workflow.parameters.context}}`}}"
+        - - name: badge
+            when: "'{{`{{workflow.parameters.badge}}`}}' == 'true'"
+            continueOn:
+              failed: true
+              error: true
+            templateRef:
+              name: {{ .Values.workflowTemplates.libName }}
+              template: badge
+            arguments:
+              parameters:
+                - name: repo
+                  value: "{{`{{workflow.parameters.repo}}`}}"
+                - name: state
+                  value: "{{`{{workflow.status}}`}}"
+  ttlStrategy:
+    secondsAfterCompletion: {{ .Values.workflow.ttlSecondsAfterCompletion }}
+  podGC:
+    strategy: {{ .Values.workflow.podGCStrategy }}

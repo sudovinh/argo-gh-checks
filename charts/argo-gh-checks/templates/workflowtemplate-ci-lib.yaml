@@ -1,0 +1,129 @@
+{{- include "agc.validate" . -}}
+# Shared steps for CI workflows, called with templateRef (no entrypoint).
+# The caller provides the volumes these mount: `work` (git-clone) and
+# `github-token`. Every input reaches the scripts as an env var, never
+# spliced into shell text: `sha` comes from a webhook payload. Scripts live
+# in the chart's scripts/ directory and are tested there.
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: {{ .Values.workflowTemplates.libName }}
+  namespace: {{ include "agc.namespace" . }}
+  labels:
+    {{- include "agc.labels" . | nindent 4 }}
+spec:
+  templates:
+    # Fetch one commit into /work/src. `depth` 0 = full history and tags.
+    - name: git-clone
+      inputs:
+        parameters:
+          - name: repo
+          - name: sha
+          - name: depth
+            value: "1"
+      container:
+        image: {{ .Values.images.git }}
+        env:
+          {{- include "agc.scriptEnv" . | nindent 10 }}
+          - name: REPO
+            value: "{{`{{inputs.parameters.repo}}`}}"
+          - name: SHA
+            value: "{{`{{inputs.parameters.sha}}`}}"
+          - name: DEPTH
+            value: "{{`{{inputs.parameters.depth}}`}}"
+        command: [sh, -c]
+        args:
+          - |
+            {{- include "agc.script" (list . "git-clone") | nindent 12 }}
+        resources:
+          {{- toYaml .Values.stepResources.gitClone | nindent 10 }}
+        volumeMounts:
+          - name: work
+            mountPath: /work
+          - name: github-token
+            mountPath: /gh
+            readOnly: true
+
+    # Commit status linked to this workflow's page. `state` is
+    # pending/success/failure or an Argo phase ({{`{{workflow.status}}`}}).
+    - name: github-status
+      inputs:
+        parameters:
+          - name: repo
+          - name: sha
+          - name: state
+          - name: context
+          - name: description
+            value: ""
+      container:
+        image: {{ .Values.images.curl }}
+        env:
+          {{- include "agc.scriptEnv" . | nindent 10 }}
+          - name: REPO
+            value: "{{`{{inputs.parameters.repo}}`}}"
+          - name: SHA
+            value: "{{`{{inputs.parameters.sha}}`}}"
+          - name: STATE
+            value: "{{`{{inputs.parameters.state}}`}}"
+          - name: CONTEXT
+            value: "{{`{{inputs.parameters.context}}`}}"
+          - name: DESCRIPTION
+            value: "{{`{{inputs.parameters.description}}`}}"
+          - name: WF_URL
+            {{- with .Values.workflowsUiBaseUrl }}
+            value: "{{ trimSuffix "/" . }}/workflows/{{`{{workflow.namespace}}/{{workflow.name}}`}}"
+            {{- else }}
+            value: ""
+            {{- end }}
+        command: [sh, -c]
+        args:
+          - |
+            {{- include "agc.script" (list . "github-status") | nindent 12 }}
+        resources:
+          {{- toYaml .Values.stepResources.githubStatus | nindent 10 }}
+        volumeMounts:
+          - name: github-token
+            mountPath: /gh
+            readOnly: true
+
+    # README badge pushed to a branch of the repo. Callers set continueOn.
+    - name: badge
+      inputs:
+        parameters:
+          - name: repo
+          - name: state
+          - name: label
+            value: {{ .Values.badge.label | quote }}
+          - name: file
+            value: {{ .Values.badge.file | quote }}
+      container:
+        image: {{ .Values.images.git }}
+        workingDir: /tmp
+        env:
+          {{- include "agc.scriptEnv" . | nindent 10 }}
+          - name: REPO
+            value: "{{`{{inputs.parameters.repo}}`}}"
+          - name: STATE
+            value: "{{`{{inputs.parameters.state}}`}}"
+          - name: LABEL
+            value: "{{`{{inputs.parameters.label}}`}}"
+          - name: FILE
+            value: "{{`{{inputs.parameters.file}}`}}"
+          - name: BRANCH
+            value: {{ .Values.badge.branch | quote }}
+          - name: WF_NAME
+            value: "{{`{{workflow.name}}`}}"
+          - name: GIT_USER_NAME
+            value: {{ .Values.gitUser.name | quote }}
+          - name: GIT_USER_EMAIL
+            value: {{ .Values.gitUser.email | quote }}
+        command: [sh, -c]
+        args:
+          - |
+            {{- include "agc.script" (list . "badge") | nindent 12 }}
+        resources:
+          {{- toYaml .Values.stepResources.badge | nindent 10 }}
+        volumeMounts:
+          - name: github-token
+            mountPath: /gh
+            readOnly: true
