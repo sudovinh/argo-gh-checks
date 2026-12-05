@@ -1,0 +1,20 @@
+# Terraform/OpenTofu repo: fmt + validate per root module, yamllint, in an
+# image built from ./Dockerfile. Push runs on main update a README badge.
+workflowsUiBaseUrl: https://workflows.example.com
+repos:
+  - repo: example-org/infrastructure
+    name: infrastructure
+    image: registry.example.com/ci/tofu-ci:1.0.0
+    # Parallel `tofu init`s would share .terraform/ on the checkout; each
+    # check pod keeps its own in pod-local /tmp.
+    env:
+      - name: TF_DATA_DIR
+        value: /tmp/tf-data
+    checks:
+      - name: tofu-network
+        command: cd terraform/network && tofu fmt -check -recursive && tofu init -backend=false -input=false && tofu validate
+      - name: tofu-dns
+        command: cd terraform/dns && tofu fmt -check -recursive && tofu init -backend=false -input=false && tofu validate
+      - name: yamllint
+        command: yamllint -c .yamllint.yml config
+    badge: true

@@ -1,0 +1,36 @@
+# Go server with headless-Chromium tests (go-rod) and a Node web build.
+# Main pushes run the same checks on a full clone, then tag the next
+# release (afterSuccess). The tag push can drive an image build elsewhere.
+workflowsUiBaseUrl: https://workflows.example.com
+workflow:
+  # Covers the 30m browser check plus clone, pulls and the tag step.
+  activeDeadlineSeconds: 2700
+repos:
+  - repo: example-org/webapp
+    name: webapp
+    image: registry.example.com/ci/go-node-chromium-ci:1.0.0
+    # Memory limits include page cache.
+    checks:
+      - name: server
+        command: cd server && test -z "$(gofmt -l .)" && go vet ./... && go test -race -short ./...
+        timeout: 20m
+        memory: 3Gi
+      # HOME=/home/ci is where the image keeps rod's Chromium (the chart
+      # sets HOME=/tmp). tini reaps Chromium helper processes the tests kill.
+      - name: browser
+        command: cd server && HOME=/home/ci tini -s -- go test -race ./...
+        timeout: 30m
+        memory: 4Gi
+      - name: web
+        command: cd server/web && npm ci && npm run build && npm test
+        memory: 2Gi
+      - name: scripts
+        command: scripts/ci/tag-release_test.sh
+    events:
+      pullRequest: true
+      pushBranches: [main]
+    # Needs history and tags to compute the next version. The bot account
+    # behind the token needs write access to push the tag.
+    afterSuccess:
+      command: scripts/ci/tag-release.sh
+      cloneDepth: 0
