@@ -1,0 +1,24 @@
+# This repo's own checks run on GitHub-hosted runners: it is public, so
+# Actions is free, and fork PRs must not reach anyone's cluster.
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.20.2
+      # yq (mikefarah v4), jq and shellcheck come with the runner image.
+      - name: Tool versions
+        run: helm version --short && yq --version && jq --version && shellcheck --version | head -2
+      - run: make test
