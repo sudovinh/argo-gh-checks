@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run the step scripts exactly as rendered into the WorkflowTemplates, with
 # stub git and curl, no cluster. Each case sets the env the pod would get.
+# shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
 work=$(mktemp -d)

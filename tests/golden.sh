@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Rendered output for each values file must match tests/golden/. After an
 # intended change, regenerate with `make golden` and review the diff.
+# shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
 cases() {

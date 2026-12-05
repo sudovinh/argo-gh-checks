@@ -6,6 +6,7 @@
 # a missing path fails the filter. A Sensor fires if any dependency passes.
 # The model uses grep -E, close to but not the same engine as Go's regexp:
 # the chart only emits ^, $, literal text and \-escapes, which both agree on.
+# shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
 work=$(mktemp -d)

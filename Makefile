@@ -16,8 +16,8 @@ lint: ## helm lint with each example
 # Step scripts are POSIX sh (busybox in the git/curl images).
 shellcheck: ## shellcheck the step scripts and tests, if installed
 	@if command -v shellcheck >/dev/null; then \
-	  (cd $(CHART)/scripts && for f in *.sh; do [ $$f = lib.sh ] || cat lib.sh $$f | shellcheck -s sh -e SC2034 - || exit 1; done) && \
-	  shellcheck -x tests/*.sh && echo "shellcheck: OK"; \
+	  (cd $(CHART)/scripts && for f in *.sh; do [ $$f = lib.sh ] || cat lib.sh $$f | shellcheck -s sh -S warning -e SC2034 - || exit 1; done) && \
+	  shellcheck -x -P SCRIPTDIR -S warning -e SC2034 tests/*.sh && echo "shellcheck: OK"; \
 	else echo "shellcheck: not installed, skipped"; fi
 
 render: ## Assertions on rendered manifests

@@ -2,6 +2,7 @@
 # Assertions on `helm template` output: parameter wiring, commands surviving
 # the encoding, per-trigger options, allowlist, and values the chart must
 # refuse.
+# shellcheck source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
 work=$(mktemp -d)
