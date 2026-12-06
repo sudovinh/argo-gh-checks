@@ -9,8 +9,13 @@ eventSource:
 repos:
   - repo: sudovinh/argo-gh-checks
     name: e2e
-    # bash, base64 and cp are all a check image needs.
-    image: bash:5.2
+    # A check image needs bash, base64 and cp; afterSuccess adds git and tr.
+    image: buildpack-deps:bookworm-scm
+    # The badge step runs but fails: the token is not real.
+    badge: true
+    afterSuccess:
+      command: >-
+        test "$(git rev-parse HEAD)" = "$SHA" && test ! -e /var/run/secrets/kubernetes.io/serviceaccount
     env:
       - {name: GREETING, value: "hello world"}
     checks:
@@ -21,3 +26,6 @@ repos:
         command: test -f README.md && test -f charts/argo-gh-checks/Chart.yaml
         timeout: 5m
         memory: 256Mi
+      # Code under test gets no Kubernetes credential.
+      - name: no-k8s-token
+        command: test ! -e /var/run/secrets/kubernetes.io/serviceaccount

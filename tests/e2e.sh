@@ -173,14 +173,67 @@ echo "a run that passes"
 phase=$(wait_phase "$wf")
 [ "$phase" = Succeeded ] || show "$wf"
 eq "the run succeeds" "$phase" Succeeded
-nodes=$(k -n "$ns" get workflow "$wf" -o json | jq -r '.status.nodes | to_entries[] | .value | select(.type == "Pod") | .templateName + ":" + .phase' | sort | uniq -c | tr -s ' ' | tr '\n' ';')
-eq "both checks ran as pods and passed" "$(printf '%s' "$nodes" | grep -o '2 check:Succeeded' || true)" "2 check:Succeeded"
+nodes=$(k -n "$ns" get workflow "$wf" -o json | jq -r '.status.nodes | to_entries[] | .value | select(.type == "Pod") | (.templateName // .templateRef.template) + ":" + .phase' | sort | uniq -c | tr -s ' ' | tr '\n' ';')
+eq "all three checks ran as pods and passed" "$(printf '%s' "$nodes" | grep -o '3 check:Succeeded' || true)" "3 check:Succeeded"
+eq "a PR run has no badge or after-success step" "$(printf '%s' "$nodes" | grep -oE 'badge|after-success' || true)" ""
 eq "pending then success were posted" "$(statuses "$wf")" "pending success "
 line=$(k -n "$ns" logs deploy/github-stub | grep '^STATUS' | grep -F "/workflows/$ns/$wf\"" | tail -1)
 eq "to the commit's statuses, with the token" "$(printf '%s' "$line" | cut -d' ' -f2-3)" "/repos/$repo/statuses/$sha token-ok"
 eq "the status names the context and links to the run" \
   "$(printf '%s' "$line" | cut -d' ' -f4- | jq -r '[.context, .target_url] | join(" ")')" \
   "argo-gh-checks https://workflows.example.com/workflows/$ns/$wf"
+
+echo "a push run"
+pwf=$(k -n "$ns" get workflows --sort-by=.metadata.creationTimestamp -o json | jq -r '[.items[] | select(.metadata.name | startswith("e2e-push-"))][0].metadata.name')
+phase=$(wait_phase "$pwf")
+[ "$phase" = Succeeded ] || show "$pwf"
+eq "the push run succeeds" "$phase" Succeeded
+nodes=$(k -n "$ns" get workflow "$pwf" -o json | jq -r '.status.nodes | to_entries[] | .value | select(.type == "Pod") | (.templateName // .templateRef.template) + ":" + .phase' | sort | uniq -c | tr -s ' ' | tr '\n' ';')
+eq "the push run carries the event's sha" \
+  "$(k -n "$ns" get workflow "$pwf" -o json | jq -r '.spec.arguments.parameters[] | select(.name == "sha") | .value')" "$sha"
+# Its command checks HEAD against $SHA and that no Kubernetes token is mounted.
+eq "after-success ran once and its command passed" "$(printf '%s' "$nodes" | grep -o '1 after-success:Succeeded' || true)" "1 after-success:Succeeded"
+# The token is not real, so the badge step cannot read the repo and fails;
+# the run above succeeded all the same.
+eq "the badge step ran" "$(printf '%s' "$nodes" | grep -oE '1 badge:(Succeeded|Failed)' | cut -d: -f1 || true)" "1 badge"
+eq "pending then success were posted" "$(statuses "$pwf")" "pending success "
+
+eq "the pod account may not write task results" \
+  "$(k auth can-i create workflowtaskresults.argoproj.io -n "$ns" --as "system:serviceaccount:$ns:argo-gh-checks-workflow" 2>/dev/null || true)" "no"
+eq "the executor account may" \
+  "$(k auth can-i create workflowtaskresults.argoproj.io -n "$ns" --as "system:serviceaccount:$ns:argo-gh-checks-executor" 2>/dev/null || true)" "yes"
+
+echo "the Kustomize base alone"
+k create namespace kz >/dev/null
+k -n kz create secret generic github-token --from-literal=token=not-a-real-token >/dev/null
+k apply -k "$root/tests/e2e/kustomize" >/dev/null
+kwf=$(k -n kz create -o jsonpath='{.metadata.name}' -f - <<YAML
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: kz-
+spec:
+  workflowTemplateRef:
+    name: repo-checks
+  arguments:
+    parameters:
+      - {name: repo, value: $repo}
+      - {name: sha, value: $sha}
+      - {name: image, value: "buildpack-deps:bookworm-scm"}
+      - name: checks
+        value: '[{"name":"files","command":"test -f README.md"}]'
+YAML
+)
+phase=""
+for _ in $(seq 1 120); do
+  phase=$(k -n kz get workflow "$kwf" -o jsonpath='{.status.phase}')
+  case "$phase" in Succeeded|Failed|Error) break;; esac
+  sleep 5
+done
+[ "$phase" = Succeeded ] || k -n kz get workflow "$kwf" -o json | jq -r '.status.message // "", (.status.nodes // {} | to_entries[] | .value | [.displayName, .phase, (.message // "")] | @tsv)' >&2
+eq "a Workflow from the base's repo-checks succeeds" "$phase" Succeeded
+eq "and posts pending then success" \
+  "$(k -n "$ns" logs deploy/github-stub | grep '^STATUS' | grep -F "/workflows/kz/$kwf\"" | cut -d' ' -f4- | jq -r .state | tr '\n' ' ' || true)" "pending success "
 
 echo "a run that fails"
 # The same Workflow the Sensor submits, with one check that fails.

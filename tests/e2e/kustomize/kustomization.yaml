@@ -1,0 +1,19 @@
+# The Kustomize base on its own, in a second namespace, for tests/e2e.sh.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kz
+resources:
+  - ../../../manifests
+patches:
+  - target: {kind: ConfigMap, name: argo-gh-checks-config}
+    patch: |-
+      - op: replace
+        path: /data/allowedOwners
+        value: sudovinh
+      - op: replace
+        path: /data/githubApiUrl
+        value: http://github-stub.ci.svc:8080
+      # tests/e2e.sh finds this run's statuses by their link.
+      - op: replace
+        path: /data/workflowsUiBaseUrl
+        value: https://workflows.example.com
