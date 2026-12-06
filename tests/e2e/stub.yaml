@@ -1,0 +1,46 @@
+# Stands in for the GitHub REST API: answers 201 to anything and logs the
+# request line and body, which tests/e2e.sh reads back.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: github-stub
+data:
+  stub.py: |
+    import http.server, sys
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+            auth = "token-ok" if self.headers.get("Authorization") == "Bearer not-a-real-token" else "token-wrong"
+            print("STATUS", self.path, auth, body, flush=True)
+            self.send_response(201); self.send_header("Content-Type", "application/json")
+            self.end_headers(); self.wfile.write(b"{}")
+        def log_message(self, *a): pass
+    http.server.HTTPServer(("", 8080), H).serve_forever()
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: github-stub
+spec:
+  selector: {matchLabels: {app: github-stub}}
+  template:
+    metadata: {labels: {app: github-stub}}
+    spec:
+      containers:
+        - name: stub
+          image: python:3.13-alpine
+          command: [python, /stub/stub.py]
+          ports: [{containerPort: 8080}]
+          readinessProbe: {tcpSocket: {port: 8080}}
+          volumeMounts: [{name: stub, mountPath: /stub}]
+      volumes:
+        - name: stub
+          configMap: {name: github-stub}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: github-stub
+spec:
+  selector: {app: github-stub}
+  ports: [{port: 8080}]

@@ -5,7 +5,7 @@
 CHART := charts/argo-gh-checks
 SHELL := bash
 
-.PHONY: test lint shellcheck render scripts filters golden-check golden manifests-check manifests
+.PHONY: e2e test lint shellcheck render scripts filters golden-check golden manifests-check manifests
 
 test: lint shellcheck render scripts filters golden-check manifests-check ## Run every test
 
@@ -36,6 +36,9 @@ golden-check: ## Rendered output matches tests/golden
 
 golden: ## Regenerate tests/golden after an intended change
 	tests/golden.sh --update
+
+e2e: ## Full run on a throwaway kind cluster (needs docker)
+	tests/e2e.sh
 
 manifests-check: ## manifests/ and the Kustomize example match the chart
 	tests/manifests.sh

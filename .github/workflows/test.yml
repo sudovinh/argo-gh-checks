@@ -20,3 +20,15 @@ jobs:
       - uses: flox/activate-action@6abc249840d01f0c59473f21ba74821564d320b7 # v2.0.0
         with:
           command: make test
+  # Argo Workflows + Argo Events on kind, a signed webhook in, a full run out.
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: flox/install-flox-action@5bb9eaaffbeaa699a8251a1ae21ecf4c8e0e37d4 # v2.7.0
+      - uses: flox/activate-action@6abc249840d01f0c59473f21ba74821564d320b7 # v2.0.0
+        with:
+          command: make e2e

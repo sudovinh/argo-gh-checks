@@ -1,0 +1,11 @@
+# JetStream, not the older NATS Streaming bus: that one rejects a Sensor
+# with two dependencies on the same event, which every PR+push Sensor has.
+apiVersion: argoproj.io/v1alpha1
+kind: EventBus
+metadata:
+  name: default
+spec:
+  jetstream:
+    # Resolved by the Argo Events release tests/e2e.sh installs.
+    version: latest
+    replicas: 3

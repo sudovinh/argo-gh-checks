@@ -1,0 +1,23 @@
+# Values for tests/e2e.sh: this repo checks a pinned commit of itself, with
+# commit statuses going to the in-cluster stub instead of GitHub.
+github:
+  apiUrl: http://github-stub.ci.svc:8080
+  allowInsecureApiUrl: true
+workflowsUiBaseUrl: https://workflows.example.com
+eventSource:
+  create: true
+repos:
+  - repo: sudovinh/argo-gh-checks
+    name: e2e
+    # bash, base64 and cp are all a check image needs.
+    image: bash:5.2
+    env:
+      - {name: GREETING, value: "hello world"}
+    checks:
+      - name: quotes
+        command: >-
+          test "$(echo "a b")" = "a b" && test "$GREETING" = "hello world" && test "$(printf 'it'"'"'s a back\\slash')" = 'it'"'"'s a back\slash'
+      - name: files
+        command: test -f README.md && test -f charts/argo-gh-checks/Chart.yaml
+        timeout: 5m
+        memory: 256Mi

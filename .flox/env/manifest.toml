@@ -8,6 +8,7 @@ yq-go.pkg-path = "yq-go"              # mikefarah yq v4
 jq.pkg-path = "jq"
 shellcheck.pkg-path = "shellcheck"
 gnumake.pkg-path = "gnumake"
+kind.pkg-path = "kind"                # tests/e2e.sh; also needs docker
 
 [options]
 systems = ["aarch64-darwin", "aarch64-linux", "x86_64-darwin", "x86_64-linux"]
