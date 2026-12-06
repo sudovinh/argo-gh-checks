@@ -131,6 +131,6 @@ the old list: it is a parameter of each Workflow.
 A published version is never replaced. The workflow skips the push if the
 version exists, so a fix means a new version, not a moved tag.
 
-First release only: ghcr creates the package private. Set it to public under
-the package's settings on GitHub; this cannot be undone. The workflow warns
-while anonymous pulls fail.
+The package on ghcr took the repo's public visibility on its first push. If
+the workflow ever warns that anonymous pulls fail, set the package to public
+under its settings on GitHub.

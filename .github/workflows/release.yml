@@ -48,7 +48,7 @@ jobs:
         run: |
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "$GITHUB_REF_NAME" dist/argo-gh-checks-*.tgz --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
-      # A new ghcr package starts private; this is what a reader would hit.
+      # What a reader without credentials would hit.
       - name: anonymous pull
         run: |
           flox activate -- helm show chart "$CHART_REF/argo-gh-checks" --version "${GITHUB_REF_NAME#v}" >/dev/null ||
