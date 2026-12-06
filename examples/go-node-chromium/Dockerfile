@@ -1,6 +1,6 @@
 # Tools image for examples/go-node-chromium/values.yaml: Go + gcc (race
 # detector), Node, tini, and go-rod's Chromium pre-downloaded for uid 1000.
-FROM node:24.23.0-bookworm-slim AS node
+FROM node:26.14.0-bookworm-slim AS node
 
 FROM golang:1.25.14-bookworm
 
