@@ -2,7 +2,7 @@
 # detector), Node, tini, and go-rod's Chromium pre-downloaded for uid 1000.
 FROM node:24.23.0-bookworm-slim AS node
 
-FROM golang:1.25.14-bookworm
+FROM golang:1.27.4-bookworm
 
 # Keep in step with github.com/go-rod/rod in the repo's go.mod: the rod
 # version fixes the Chromium revision it looks for. A mismatch makes the
