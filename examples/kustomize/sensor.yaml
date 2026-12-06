@@ -70,9 +70,9 @@ spec:
             resource:
               apiVersion: argoproj.io/v1alpha1
               kind: Workflow
+              # No namespace: argo-events submits into the Sensor's own.
               metadata:
                 generateName: infrastructure-pr-
-                namespace: ci
                 labels:
                   app.kubernetes.io/name: argo-gh-checks
               spec:
@@ -87,7 +87,7 @@ spec:
                     - name: image
                       value: "registry.example.com/ci/tofu-ci:1.0.0"
                     - name: checks
-                      value: "[{\"command\":\"cd terraform/network \\u0026\\u0026 tofu fmt -check -recursive \\u0026\\u0026 tofu init -backend=false -input=false \\u0026\\u0026 tofu validate\",\"name\":\"tofu-network\"},{\"command\":\"cd terraform/dns \\u0026\\u0026 tofu fmt -check -recursive \\u0026\\u0026 tofu init -backend=false -input=false \\u0026\\u0026 tofu validate\",\"name\":\"tofu-dns\"},{\"command\":\"yamllint -c .yamllint.yml config\",\"name\":\"yamllint\"}]"
+                      value: "[{\"command\":\"cd terraform/network && tofu fmt -check -recursive && tofu init -backend=false -input=false && tofu validate\",\"name\":\"tofu-network\"},{\"command\":\"cd terraform/dns && tofu fmt -check -recursive && tofu init -backend=false -input=false && tofu validate\",\"name\":\"tofu-dns\"},{\"command\":\"yamllint -c .yamllint.yml config\",\"name\":\"yamllint\"}]"
                     - name: context
                       value: "argo-gh-checks"
                     - name: badge
@@ -103,6 +103,11 @@ spec:
                 dependencyName: pr
                 dataKey: body.pull_request.head.sha
               dest: spec.arguments.parameters.1.value
+      # A brief API error must not drop the run: GitHub will not resend.
+      retryStrategy:
+        steps: 3
+        duration: 5s
+        factor: 2
     - template:
         name: checks-push
         conditions: push
@@ -112,9 +117,9 @@ spec:
             resource:
               apiVersion: argoproj.io/v1alpha1
               kind: Workflow
+              # No namespace: argo-events submits into the Sensor's own.
               metadata:
                 generateName: infrastructure-push-
-                namespace: ci
                 labels:
                   app.kubernetes.io/name: argo-gh-checks
               spec:
@@ -129,7 +134,7 @@ spec:
                     - name: image
                       value: "registry.example.com/ci/tofu-ci:1.0.0"
                     - name: checks
-                      value: "[{\"command\":\"cd terraform/network \\u0026\\u0026 tofu fmt -check -recursive \\u0026\\u0026 tofu init -backend=false -input=false \\u0026\\u0026 tofu validate\",\"name\":\"tofu-network\"},{\"command\":\"cd terraform/dns \\u0026\\u0026 tofu fmt -check -recursive \\u0026\\u0026 tofu init -backend=false -input=false \\u0026\\u0026 tofu validate\",\"name\":\"tofu-dns\"},{\"command\":\"yamllint -c .yamllint.yml config\",\"name\":\"yamllint\"}]"
+                      value: "[{\"command\":\"cd terraform/network && tofu fmt -check -recursive && tofu init -backend=false -input=false && tofu validate\",\"name\":\"tofu-network\"},{\"command\":\"cd terraform/dns && tofu fmt -check -recursive && tofu init -backend=false -input=false && tofu validate\",\"name\":\"tofu-dns\"},{\"command\":\"yamllint -c .yamllint.yml config\",\"name\":\"yamllint\"}]"
                     - name: context
                       value: "argo-gh-checks"
                     - name: badge
@@ -145,3 +150,8 @@ spec:
                 dependencyName: push
                 dataKey: body.after
               dest: spec.arguments.parameters.1.value
+      # A brief API error must not drop the run: GitHub will not resend.
+      retryStrategy:
+        steps: 3
+        duration: 5s
+        factor: 2

@@ -24,13 +24,3 @@ patches:
       - op: replace
         path: /spec/volumes/0/secret/secretName
         value: my-github-token
-  # The Workflow a Sensor submits is embedded, so `namespace:` above does
-  # not reach it.
-  - target: {kind: Sensor}
-    patch: |-
-      - op: replace
-        path: /spec/triggers/0/template/argoWorkflow/source/resource/metadata/namespace
-        value: argo
-      - op: replace
-        path: /spec/triggers/1/template/argoWorkflow/source/resource/metadata/namespace
-        value: argo

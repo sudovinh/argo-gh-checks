@@ -90,9 +90,9 @@ spec:
             resource:
               apiVersion: argoproj.io/v1alpha1
               kind: Workflow
+              # No namespace: argo-events submits into the Sensor's own.
               metadata:
                 generateName: {{ $name }}-{{ $kind }}-
-                namespace: {{ include "agc.namespace" $ }}
                 labels:
                   {{- include "agc.labels" $ | nindent 18 }}
               spec:
@@ -123,6 +123,11 @@ spec:
                 dependencyName: {{ $kind }}
                 dataKey: {{ ternary "body.after" "body.pull_request.head.sha" $push }}
               dest: spec.arguments.parameters.1.value
+      # A brief API error must not drop the run: GitHub will not resend.
+      retryStrategy:
+        steps: 3
+        duration: 5s
+        factor: 2
     {{- end }}
     {{- end }}
 {{- end }}

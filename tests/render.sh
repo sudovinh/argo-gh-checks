@@ -21,6 +21,8 @@ eq "one Sensor per repo" "$(yq -N 'select(.kind == "Sensor") | .metadata.name' "
   "app-checks example-org-infra-tf-checks example-org-push-only-checks "
 eq "no EventSource by default" "$(yq -N 'select(.kind == "EventSource") | .metadata.name' "$out")" ""
 eq "everything in the release namespace" "$(yq -N '.metadata.namespace' "$out" | sort -u)" "ci"
+eq "triggers retry a failed submit" "$(yq -N 'select(.kind == "Sensor") | .spec.triggers[].retryStrategy.steps' "$out" | sort -u)" "3"
+eq "commands are not HTML-escaped in the Sensor" "$(grep -c 'u0026' "$out" || true)" "0"
 eq "sensor RBAC submits workflows only" \
   "$(yq -N 'select(.kind == "Role" and .metadata.name == "argo-gh-checks-sensor") | .rules[0].verbs | join(",")' "$out")" "create,get,list"
 
@@ -95,7 +97,7 @@ eq "EventSource takes push and pull_request" "$(printf '%s' "$es" | yq -N '.spec
 
 echo "default owners"
 eq "owners default to the repos' owners" \
-  "$(helm template t "$chart" --set 'repos[0].repo=a-org/x,repos[0].image=i,repos[0].checks[0].name=c,repos[0].checks[0].command=true' --set-string x=1 \
+  "$(helm template t "$chart" --set 'repos[0].repo=a-org/x,repos[0].image=i,repos[0].checks[0].name=c,repos[0].checks[0].command=true' \
      | yq -N 'select(.kind == "ConfigMap") | .data.allowedOwners')" "a-org"
 
 echo "refused values"

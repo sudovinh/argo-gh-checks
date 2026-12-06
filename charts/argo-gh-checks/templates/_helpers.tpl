@@ -40,7 +40,8 @@ pushBranches: {{ hasKey $e "pushBranches" | ternary $e.pushBranches (list "main"
 {{- if .memory }}{{ $_ := set $c "memory" .memory }}{{ end -}}
 {{- $out = append $out $c -}}
 {{- end -}}
-{{- toJson $out -}}
+{{- /* Raw: toJson would write && as \u0026\u0026 in the Sensor. */ -}}
+{{- toRawJson $out -}}
 {{- end -}}
 
 {{/*

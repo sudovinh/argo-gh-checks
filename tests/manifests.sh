@@ -38,7 +38,7 @@ if command -v kubectl >/dev/null; then
   out=$(kubectl kustomize "$root/examples/kustomize")
   eq "overlay sets the namespace everywhere" "$(printf '%s' "$out" | yq -N '.metadata.namespace' | sort -u)" "argo"
   eq "overlay moves the RoleBinding subjects" "$(printf '%s' "$out" | yq -N 'select(.kind == "RoleBinding") | .subjects[].namespace' | sort -u)" "argo"
-  eq "overlay moves the Workflow the Sensor submits" "$(printf '%s' "$out" | yq -N 'select(.kind == "Sensor") | .spec.triggers[].template.argoWorkflow.source.resource.metadata.namespace' | sort -u)" "argo"
+  eq "submitted Workflows follow the Sensor's namespace" "$(printf '%s' "$out" | yq -N 'select(.kind == "Sensor") | .spec.triggers[].template.argoWorkflow.source.resource.metadata.namespace' | sort -u)" "null"
   eq "overlay sets the allowlist" "$(printf '%s' "$out" | yq -N 'select(.kind == "ConfigMap") | .data.allowedOwners')" "example-org"
   eq "overlay renames the token Secret" "$(printf '%s' "$out" | yq -N 'select(.metadata.name == "repo-checks") | .spec.volumes[0].secret.secretName')" "my-github-token"
 else
