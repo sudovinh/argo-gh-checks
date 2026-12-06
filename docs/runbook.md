@@ -40,8 +40,8 @@ that ConfigMap or your Sensor.
 
 ## Verify a new install
 
-The command encoding happens in the workflow controller, which the offline
-tests cannot run. On first install, check in the cluster:
+`make e2e` checks items 1, 5, 6 and 7 on kind. On your own cluster, with your
+storage class and Argo versions, check after the first install:
 
 1. A check whose command contains double quotes, `$(...)` and single quotes
    (the `quotes` check in `tests/values/test.yaml`) prints exactly that

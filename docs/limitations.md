@@ -2,8 +2,8 @@
 
 - **Recent Argo Workflows only.** Tested on 4.1; see the README for the
   minimum the upstream source implies.
-- **github.com only.** URLs for git and the API are fixed. GitHub Enterprise
-  Server would need both made configurable.
+- **github.com only.** The API URL is a setting (`github.apiUrl`) but git
+  still clones from github.com, so GitHub Enterprise Server does not work.
 - **One commit status per run.** All checks report as one context. There are
   no per-check statuses, no Check Runs, no annotations, and no re-run button
   in the GitHub UI. Re-run by redelivering the webhook or by hand.
@@ -33,7 +33,8 @@
   security context, so a Chromium check cannot get a seccomp profile that
   allows its sandbox.
 - **Lost webhooks stay lost.** GitHub does not retry failed deliveries.
-- **Partly verified in a cluster.** The chart's WorkflowTemplates have run
-  there from a hand-submitted Workflow. A chart-rendered Sensor receiving a
-  real webhook, the fork-PR filter and the Kustomize overlay are tested
-  offline only. See `runbook.md`, "Verify a new install".
+- **What the end-to-end test does not cover.** `make e2e` runs a PR from
+  webhook to green status on kind, and a failing check to a `failure`
+  status. The badge, after-success and the Kustomize overlay are not in it; the first two were checked by hand in a
+  cluster, the overlay is only built offline.
+- **JetStream EventBus only.** See the README.

@@ -22,7 +22,7 @@ now zero.
 | `ci-lib` WorkflowTemplate | Shared steps: `git-clone`, `github-status`, `badge`. Callable from other workflows with `templateRef`. |
 | `repo-checks` WorkflowTemplate | The pipeline. Parameters: `repo`, `sha`, `image`, `checks`, `context`, `badge`, `clone_depth`, `after_success`, `env`. |
 | Sensor per `repos[]` entry | Filters, and the fixed config for that repo. Overwrites only `sha`. |
-| `argo-gh-checks-config` ConfigMap | Owner allowlist, UI base URL and git identity, read by the step pods as env vars. |
+| `argo-gh-checks-config` ConfigMap | Owner allowlist, GitHub API URL, UI base URL and git identity, read by the step pods as env vars. |
 | Sensor and workflow RBAC | Sensor: create Workflows, read WorkflowTemplates. Workflow pods: `workflowtaskresults` only. |
 | EventSource (optional) | Off by default, since many clusters already run one. |
 
@@ -116,9 +116,9 @@ Rejected alternatives:
   could not pass their own checks.
 
 The decoding is tested offline (`tests/scripts.sh`). The in-workflow
-encoding needs a controller, so it was checked in a cluster by hand: a
-command with double quotes, single quotes, `$(...)` and a backslash ran
-byte for byte. `runbook.md`, "Verify a new install" repeats that check.
+encoding needs a controller, so `make e2e` covers it on a kind cluster: a
+command with double quotes, single quotes, `$(...)` and a backslash has to
+pass there.
 
 ## Two packagings, one source
 

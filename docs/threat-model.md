@@ -30,6 +30,9 @@
   regex-escaped, so `example-org/app` does not match `example-org/app-old`.
 - **Fork PRs off by default.** A fork PR's head repo differs from the base
   repo, and the PR dependency requires them to match.
+- **API host from config.** Statuses, and the token with them, go to
+  `githubApiUrl` in the ConfigMap, never to a host named in a parameter.
+  The chart refuses a plain-http URL unless told otherwise.
 - **Owner allowlist.** Every step refuses a repo whose owner is not in the
   allowlist (`allowedOwners` in the ConfigMap), and the token header is scoped to that owner's
   URLs. This binds the built-in steps only: whoever can submit a Workflow
@@ -44,6 +47,9 @@
 
 ## Residual risks
 
+- **The ConfigMap decides where the token goes.** Whoever can edit
+  `argo-gh-checks-config` can point status posts, and so the token, at any
+  host, without being able to read the Secret. Guard it like the Secret.
 - **PR code holds a Kubernetes token.** Check pods run as the workflow
   ServiceAccount, whose token the Argo executor needs, so PR code can
   create and patch `workflowtaskresults` in the namespace. Whether that can

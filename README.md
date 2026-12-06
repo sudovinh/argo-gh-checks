@@ -1,17 +1,25 @@
 # argo-gh-checks
 
+I ran out of free GitHub Actions minutes on my private repos. My homelab
+cluster already ran Argo Workflows and Argo Events for image builds, so I
+moved the checks there instead of paying for minutes or adding self-hosted
+runners. One repo went from about 2,300 Actions minutes a month to zero.
+This is that setup, cleaned up so someone else can install it, with the
+trade-offs, threat model and failure modes written down.
+
 Runs GitHub PR and push checks on Argo Workflows, started by Argo Events,
 with results posted as commit statuses. No CI runners. Installs as a Helm
 chart or a Kustomize base; both ship the same objects.
 
 ## Requirements
 
-- Argo Workflows watching the install namespace. Tested on 4.1. The
-  fan-out expression and `synchronization.mutexes` need a recent release:
-  going by the upstream source, 3.6.14, 3.7.5 or 4.0 at least. Older
-  versions are untested.
-- Argo Events with an EventBus in that namespace, and a GitHub EventSource
-  (the chart can create one).
+- Argo Workflows watching the install namespace. CI runs the end-to-end
+  test on 4.1.6. The fan-out expression and `synchronization.mutexes` need
+  a recent release: going by the upstream source, 3.6.14, 3.7.5 or 4.0 at
+  least. Older versions are untested.
+- Argo Events (CI runs 1.9.11) with a JetStream EventBus in that namespace,
+  and a GitHub EventSource (the chart can create one). The older NATS
+  Streaming bus rejects a Sensor with two dependencies on one event.
 - A webhook endpoint GitHub can reach over HTTPS.
 - A GitHub token in a Secret, and one tools image per repo with `bash`,
   `base64`, `cp` and the repo's tools, runnable as uid 1000. An image used
@@ -95,6 +103,12 @@ chart, asserts on rendered manifests, runs the rendered step scripts against
 stub git and curl, checks the Sensor filters against sample payloads,
 compares renders with `tests/golden/`, and fails if `manifests/` has drifted
 from the chart (`make manifests` regenerates it).
+
+`make e2e` needs docker, openssl and curl as well. It creates a kind cluster, installs Argo
+Workflows, Argo Events and the chart, posts signed webhooks, and expects a
+full run to succeed against a stub GitHub API, a failing check to post
+`failure`, and fork PRs, other branches and bad signatures to start
+nothing.
 
 ## Docs
 
