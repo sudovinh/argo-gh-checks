@@ -59,10 +59,13 @@
   It can create and patch `workflowtaskresults` in the namespace; whether
   that can alter another run's result was not established. Anyone who can
   read Secrets in the namespace, or create pods there, can use it. Code
-  under test does not mount it. One path to it was read from Argo's source
-  and not tested: with the controller's `archiveLogs` on, a check could
-  swap its log file for a link to the token and have it archived with the
-  logs. Rotation is in the runbook.
+  under test does not mount it, but with log archiving on it can still get
+  it: a check that replaces its own log file with a link to the token path
+  has the token archived as its log (reproduced on Argo Workflows 4.1.6).
+  Anyone who can read archived logs then has it. A Workflow cannot turn
+  archiving off if the controller turns it on, so either leave
+  `archiveLogs` off or limit who can read the archive. Rotation is in the
+  runbook.
 - **PR code runs in your cluster.** Check containers hold no GitHub or
   Kubernetes token, but they run
   arbitrary code from anyone who can push a branch, with the pod network.
