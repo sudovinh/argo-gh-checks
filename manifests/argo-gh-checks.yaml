@@ -128,7 +128,12 @@ spec:
           - name: sha
           - name: depth
             value: "1"
+      activeDeadlineSeconds: 600
       container:
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
         image: alpine/git:v2.54.1
         env:
           - name: ALLOWED_OWNERS
@@ -263,7 +268,17 @@ spec:
           - name: context
           - name: description
             value: ""
+      activeDeadlineSeconds: 600
+      # GitHub having a bad minute must not leave the commit pending.
+      retryStrategy:
+        limit: 2
+        retryPolicy: Always
+        backoff: {duration: 15s, factor: 2}
       container:
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
         image: curlimages/curl:8.23.0
         env:
           - name: ALLOWED_OWNERS
@@ -404,10 +419,10 @@ spec:
             printf 'Authorization: Bearer %s\n' "$(tr -d ' \r\n' < "$TOKEN_FILE")" > "$tmp/auth"
             body=$(printf '{"state":"%s","context":"%s","description":"%s"%s}' \
               "$s" "$CONTEXT" "$DESCRIPTION" "$link")
-            curl -sS --fail-with-body --retry 3 -o "$tmp/out" \
+            curl -sS --fail-with-body --retry 3 --connect-timeout 10 --max-time 60 -o "$tmp/out" \
               -H "@$tmp/auth" -H 'Accept: application/vnd.github+json' \
               -d "$body" "https://api.github.com/repos/$REPO/statuses/$SHA" \
-              || { cat "$tmp/out"; echo; die "status post failed (token expired?)"; }
+              || { cat "$tmp/out" 2>/dev/null || true; echo; die "status post failed (token expired?)"; }
             echo "posted $CONTEXT=$s for $SHA"
         resources:
           limits:
@@ -429,7 +444,12 @@ spec:
             value: "checks"
           - name: file
             value: "checks.svg"
+      activeDeadlineSeconds: 600
       container:
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
         image: alpine/git:v2.54.1
         workingDir: /tmp
         env:
@@ -610,6 +630,11 @@ spec:
     runAsUser: 1000
     runAsGroup: 1000
     runAsNonRoot: true
+    # Block volumes are often root-owned; the clone must be able to write.
+    fsGroup: 1000
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
   arguments:
     parameters:
       - name: repo
@@ -643,7 +668,8 @@ spec:
         resources:
           requests:
             storage: 1Gi
-  # Not optional: without the token no status can post, so fail at once.
+  # Not optional: without the token no status can post. A missing Secret
+  # leaves the pod in ContainerCreating until the step deadline.
   volumes:
     - name: github-token
       secret:
@@ -727,6 +753,10 @@ spec:
       timeout: "{{inputs.parameters.timeout}}"
       podSpecPatch: '{"containers":[{"name":"main","resources":{"limits":{"memory":"{{inputs.parameters.memory}}"}}}]}'
       container:
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
         image: "{{workflow.parameters.image}}"
         env:
           - name: CHECK_NAME
@@ -845,6 +875,10 @@ spec:
         mutexes:
           - name: "repo-checks-after-success-{{=sprig.replace('/', '.', inputs.parameters.repo)}}"
       container:
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
         image: "{{workflow.parameters.image}}"
         env:
           - name: ALLOWED_OWNERS

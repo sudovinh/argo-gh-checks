@@ -43,6 +43,9 @@ workflow:
   # Backstop for the whole run. Must cover the longest check timeout plus
   # clone, image pulls and afterSuccess.
   activeDeadlineSeconds: 2700
+  # Deadline for each built-in step pod (clone, status, badge), including
+  # time spent waiting to start. Raise it for a very large full clone.
+  stepDeadlineSeconds: 600
   ttlSecondsAfterCompletion: 86400
   podGCStrategy: OnWorkflowSuccess
   # Every pod runs as this uid, so files the clone writes to the shared

@@ -37,8 +37,8 @@ umask 077
 printf 'Authorization: Bearer %s\n' "$(tr -d ' \r\n' < "$TOKEN_FILE")" > "$tmp/auth"
 body=$(printf '{"state":"%s","context":"%s","description":"%s"%s}' \
   "$s" "$CONTEXT" "$DESCRIPTION" "$link")
-curl -sS --fail-with-body --retry 3 -o "$tmp/out" \
+curl -sS --fail-with-body --retry 3 --connect-timeout 10 --max-time 60 -o "$tmp/out" \
   -H "@$tmp/auth" -H 'Accept: application/vnd.github+json' \
   -d "$body" "https://api.github.com/repos/$REPO/statuses/$SHA" \
-  || { cat "$tmp/out"; echo; die "status post failed (token expired?)"; }
+  || { cat "$tmp/out" 2>/dev/null || true; echo; die "status post failed (token expired?)"; }
 echo "posted $CONTEXT=$s for $SHA"

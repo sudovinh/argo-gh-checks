@@ -90,6 +90,23 @@ eq "check pods mount no token" \
 eq "check pods mount the checkout read-only" \
   "$(yq -N 'select(.metadata.name == "repo-checks") | .spec.templates[] | select(.name == "check") | .container.volumeMounts[0].readOnly' "$out")" "true"
 
+echo "run always ends"
+eq "exit handler is wired" "$(wt repo-checks | yq '.spec.onExit')" "exit-handler"
+eq "exit handler posts the run's status first" \
+  "$(wt repo-checks | yq '.spec.templates[] | select(.name == "exit-handler") | .steps[0][0] | .name + " " + (.arguments.parameters[] | select(.name == "state") | .value)')" \
+  "status {{workflow.status}}"
+eq "every built-in step has its own deadline" "$(wt ci-lib | yq '[.spec.templates[].activeDeadlineSeconds] | join(",")')" "600,600,600"
+eq "status posts are retried" "$(wt ci-lib | yq '.spec.templates[] | select(.name == "github-status") | .retryStrategy.limit')" "2"
+eq "after-success holds a per-repo lock" \
+  "$(wt repo-checks | yq '.spec.templates[] | select(.name == "after-success") | .synchronization.mutexes | length')" "1"
+
+echo "pod security"
+eq "no container may escalate" \
+  "$(yq -N 'select(.kind == "WorkflowTemplate") | .spec.templates[] | select(has("container")) | .container.securityContext.allowPrivilegeEscalation' "$out" | sort -u)" "false"
+eq "every container drops all capabilities" \
+  "$(yq -N 'select(.kind == "WorkflowTemplate") | .spec.templates[] | select(has("container")) | .container.securityContext.capabilities.drop | join(",")' "$out" | sort -u)" "ALL"
+eq "the volume is writable by the run's group" "$(wt repo-checks | yq '.spec.securityContext.fsGroup')" "1000"
+
 echo "eventsource"
 es=$(helm template t "$chart" -n ci -f "$values" --set eventSource.create=true --set eventSource.url=https://hooks.example.com | yq -N 'select(.kind == "EventSource")')
 eq "EventSource lists the allowed owners" "$(printf '%s' "$es" | yq -N '[.spec.github.github.repositories[].owner] | join(",")')" "example-org,other-org"

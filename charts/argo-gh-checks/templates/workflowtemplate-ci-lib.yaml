@@ -21,7 +21,9 @@ spec:
           - name: sha
           - name: depth
             value: "1"
+      {{- include "agc.stepDeadline" . | nindent 6 }}
       container:
+        {{- include "agc.containerSecurity" . | nindent 8 }}
         image: {{ .Values.images.git }}
         env:
           {{- include "agc.scriptEnv" . | nindent 10 }}
@@ -55,7 +57,14 @@ spec:
           - name: context
           - name: description
             value: ""
+      {{- include "agc.stepDeadline" . | nindent 6 }}
+      # GitHub having a bad minute must not leave the commit pending.
+      retryStrategy:
+        limit: 2
+        retryPolicy: Always
+        backoff: {duration: 15s, factor: 2}
       container:
+        {{- include "agc.containerSecurity" . | nindent 8 }}
         image: {{ .Values.images.curl }}
         env:
           {{- include "agc.scriptEnv" . | nindent 10 }}
@@ -99,7 +108,9 @@ spec:
             value: {{ .Values.badge.label | quote }}
           - name: file
             value: {{ .Values.badge.file | quote }}
+      {{- include "agc.stepDeadline" . | nindent 6 }}
       container:
+        {{- include "agc.containerSecurity" . | nindent 8 }}
         image: {{ .Values.images.git }}
         workingDir: /tmp
         env:

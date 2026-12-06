@@ -22,6 +22,11 @@ spec:
     runAsUser: {{ .Values.workflow.runAsUser }}
     runAsGroup: {{ .Values.workflow.runAsGroup }}
     runAsNonRoot: true
+    # Block volumes are often root-owned; the clone must be able to write.
+    fsGroup: {{ .Values.workflow.runAsGroup }}
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
   arguments:
     parameters:
       - name: repo
@@ -58,7 +63,8 @@ spec:
         resources:
           requests:
             storage: {{ .Values.workflow.volume.size }}
-  # Not optional: without the token no status can post, so fail at once.
+  # Not optional: without the token no status can post. A missing Secret
+  # leaves the pod in ContainerCreating until the step deadline.
   volumes:
     - name: github-token
       secret:
@@ -143,6 +149,7 @@ spec:
       timeout: "{{`{{inputs.parameters.timeout}}`}}"
       podSpecPatch: '{"containers":[{"name":"main","resources":{"limits":{"memory":"{{`{{inputs.parameters.memory}}`}}"}}}]}'
       container:
+        {{- include "agc.containerSecurity" . | nindent 8 }}
         image: "{{`{{workflow.parameters.image}}`}}"
         env:
           - name: CHECK_NAME
@@ -184,6 +191,7 @@ spec:
         mutexes:
           - name: "{{ .Values.workflowTemplates.checksName }}-after-success-{{`{{=sprig.replace('/', '.', inputs.parameters.repo)}}`}}"
       container:
+        {{- include "agc.containerSecurity" . | nindent 8 }}
         image: "{{`{{workflow.parameters.image}}`}}"
         env:
           {{- include "agc.scriptEnv" . | nindent 10 }}

@@ -112,6 +112,22 @@ too much), so fail the render instead.
 {{- hasKey $a "cloneDepth" | ternary $a.cloneDepth (include "agc.cloneDepth" .) | toString -}}
 {{- end -}}
 
+{{/*
+Per-pod deadline for the built-in steps. The workflow deadline does not
+apply to exit-handler pods, so without this a status pod that cannot start
+(missing Secret, image pull) would keep the run alive for good.
+*/}}
+{{- define "agc.stepDeadline" -}}
+activeDeadlineSeconds: {{ .Values.workflow.stepDeadlineSeconds }}
+{{- end -}}
+
+{{- define "agc.containerSecurity" -}}
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+{{- end -}}
+
 {{/* A step script: shared checks + the step, under `set -eu`. */}}
 {{- define "agc.script" -}}
 {{- $root := index . 0 -}}
