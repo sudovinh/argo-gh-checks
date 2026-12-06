@@ -4,8 +4,9 @@
 .DEFAULT_GOAL := test
 CHART := charts/argo-gh-checks
 SHELL := bash
+export TAG
 
-.PHONY: e2e test lint shellcheck render scripts filters golden-check golden manifests-check manifests
+.PHONY: package e2e test lint shellcheck render scripts filters golden-check golden manifests-check manifests
 
 test: lint shellcheck render scripts filters golden-check manifests-check ## Run every test
 
@@ -45,3 +46,8 @@ manifests-check: ## manifests/ and the Kustomize example match the chart
 
 manifests: ## Regenerate manifests/ and examples/kustomize/sensor.yaml
 	tests/manifests.sh --update
+
+# The release workflow runs this with the pushed tag.
+package: ## Package the chart into dist/ (TAG=vX.Y.Z must match its version)
+	@v=$$(yq '.version' $(CHART)/Chart.yaml); [ "v$$v" = "$$TAG" ] || { echo "tag '$$TAG' is not chart version v$$v"; exit 1; }
+	rm -rf dist && helm package $(CHART) -d dist

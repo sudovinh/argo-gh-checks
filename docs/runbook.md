@@ -16,7 +16,7 @@ Commands assume the namespace `ci` and the default names in `values.yaml`.
 3. With `eventSource.create=true`, create the webhook secret too, never
    empty, and expose the Service `github-eventsource-svc` port 12000 at a
    public HTTPS URL.
-4. `helm upgrade --install argo-gh-checks charts/argo-gh-checks -n ci -f my-values.yaml`
+4. `helm upgrade --install argo-gh-checks oci://ghcr.io/sudovinh/charts/argo-gh-checks --version 0.2.0 -n ci -f my-values.yaml`
 
 With Kustomize, steps 1 to 3 are the same; then build an overlay like
 `examples/kustomize/` and patch `allowedOwners` in the
@@ -117,3 +117,20 @@ every run.
 
 Edit the repo's `checks` in values and upgrade. Runs already started keep
 the old list: it is a parameter of each Workflow.
+
+## Release
+
+1. Set the new version in `Chart.yaml` and in the pins (`make test` lists
+   any it finds stale), then `make golden manifests`.
+2. `make test e2e`, commit, push to main and wait for CI.
+3. Tag that commit `v<version>` and push the tag. The `release` workflow
+   publishes the chart to `oci://ghcr.io/sudovinh/charts` and opens a GitHub
+   release. Until it finishes, the pins on main point at a version that does
+   not exist, so tag right after the push.
+
+A published version is never replaced. The workflow skips the push if the
+version exists, so a fix means a new version, not a moved tag.
+
+First release only: ghcr creates the package private. Set it to public under
+the package's settings on GitHub; this cannot be undone. The workflow warns
+while anonymous pulls fail.

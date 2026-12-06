@@ -1,0 +1,55 @@
+# Pushing a tag vX.Y.Z publishes chart X.Y.Z to ghcr.io and opens a GitHub
+# release. The tag must match the chart version and sit on main. A published
+# version is never replaced: bump instead. Steps: docs/runbook.md, "Release".
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+concurrency: release
+jobs:
+  chart:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write  # the GitHub release
+      packages: write  # the chart on ghcr.io
+    env:
+      CHART_REF: oci://ghcr.io/${{ github.repository_owner }}/charts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: tag is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: flox/install-flox-action@5bb9eaaffbeaa699a8251a1ae21ecf4c8e0e37d4 # v2.7.0
+      - name: test and package
+        env:
+          TAG: ${{ github.ref_name }}
+        run: flox activate -- make test package
+      - name: push chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          printf '%s' "$GH_TOKEN" | flox activate -- helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # A re-run must not replace what is already published.
+          if flox activate -- helm show chart "$CHART_REF/argo-gh-checks" --version "$version" >/dev/null 2>&1; then
+            echo "chart $version is already published; not pushing"
+          else
+            flox activate -- helm push "dist/argo-gh-checks-$version.tgz" "$CHART_REF"
+          fi
+          flox activate -- helm registry logout ghcr.io
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" dist/argo-gh-checks-*.tgz --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+      # A new ghcr package starts private; this is what a reader would hit.
+      - name: anonymous pull
+        run: |
+          flox activate -- helm show chart "$CHART_REF/argo-gh-checks" --version "${GITHUB_REF_NAME#v}" >/dev/null ||
+            echo "::warning::chart is not publicly readable; set the ghcr package to public (docs/runbook.md, Release)"

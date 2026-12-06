@@ -34,6 +34,11 @@ if d=$(sensor | diff -u "$root/examples/kustomize/sensor.yaml" -); then pass "ex
 eq "base has no Sensor or EventSource" "$(yq -N 'select(.kind == "Sensor" or .kind == "EventSource") | .kind' "$root/manifests/argo-gh-checks.yaml")" ""
 eq "base ships an empty allowlist" "$(yq -N 'select(.kind == "ConfigMap") | .data.allowedOwners' "$root/manifests/argo-gh-checks.yaml")" ""
 
+# A pin that lags the chart would send readers to an older base.
+ver=$(yq '.version' "$chart/Chart.yaml")
+eq "tag pins in the docs match the chart version" \
+  "$(grep -rhoE 'argo-gh-checks(//manifests\?ref=v| --version )[0-9][0-9A-Za-z.+-]*[0-9A-Za-z]' "$root/README.md" "$root/docs" "$root/examples" "$chart" | sed -E 's/.*(=v|version )//' | sort -u)" "$ver"
+
 if command -v kubectl >/dev/null; then
   out=$(kubectl kustomize "$root/examples/kustomize")
   eq "overlay sets the namespace everywhere" "$(printf '%s' "$out" | yq -N '.metadata.namespace' | sort -u)" "argo"
