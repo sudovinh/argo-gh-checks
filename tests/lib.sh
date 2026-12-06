@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared test helpers. Source from a test script; call `finish` at the end.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

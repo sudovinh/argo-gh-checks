@@ -1,8 +1,5 @@
 # argo-gh-checks
 
-<!-- OWNER: opening paragraph goes here. -->
-> **TODO (owner):** opening paragraph.
-
 Runs GitHub PR and push checks on Argo Workflows, started by Argo Events,
 with results posted as commit statuses. No CI runners. Installs as a Helm
 chart or a Kustomize base; both ship the same objects.
@@ -70,7 +67,7 @@ Point a kustomization at it, patch your settings into the
 ```yaml
 namespace: ci
 resources:
-  - github.com/OWNER/argo-gh-checks//manifests?ref=v0.1.0
+  - github.com/sudovinh/argo-gh-checks//manifests?ref=v0.1.0
   - sensor.yaml
 patches:
   - target: {kind: ConfigMap, name: argo-gh-checks-config}
@@ -86,7 +83,9 @@ regex-escaped, as the example does (`docs/threat-model.md`).
 
 ## Tests
 
-`make test` needs helm, yq v4, jq and bash, and no cluster. It lints the
+`flox activate -- make test` brings its own tools ([Flox](https://flox.dev),
+pinned in `.flox/env/manifest.lock`; CI runs the same environment). Without
+Flox, `make test` needs helm, yq v4, jq and bash. No cluster either way. It lints the
 chart, asserts on rendered manifests, runs the rendered step scripts against
 stub git and curl, checks the Sensor filters against sample payloads,
 compares renders with `tests/golden/`, and fails if `manifests/` has drifted

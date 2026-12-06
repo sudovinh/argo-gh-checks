@@ -1,5 +1,6 @@
 # Offline tests: no cluster. Needs helm 3, yq v4, jq, bash; shellcheck and
 # kubectl (for the Kustomize example) are used when installed.
+# `flox activate -- make test` brings all of them.
 .DEFAULT_GOAL := test
 CHART := charts/argo-gh-checks
 SHELL := bash
@@ -13,10 +14,11 @@ lint: ## helm lint with each example
 	helm lint --strict $(CHART) -f examples/tofu/values.yaml
 	helm lint --strict $(CHART) -f examples/go-node-chromium/values.yaml
 
-# Step scripts are POSIX sh (busybox in the git/curl images).
+# Step scripts are POSIX sh (busybox in the git/curl images). Checked as the
+# chart assembles them: `set -eu`, lib.sh, then the step.
 shellcheck: ## shellcheck the step scripts and tests, if installed
 	@if command -v shellcheck >/dev/null; then \
-	  (cd $(CHART)/scripts && for f in *.sh; do [ $$f = lib.sh ] || cat lib.sh $$f | shellcheck -s sh -S warning -e SC2034 - || exit 1; done) && \
+	  (cd $(CHART)/scripts && for f in *.sh; do [ $$f = lib.sh ] || { echo 'set -eu'; cat lib.sh $$f; } | shellcheck -s sh -S warning -e SC2034 - || exit 1; done) && \
 	  shellcheck -x -P SCRIPTDIR -S warning -e SC2034 tests/*.sh && echo "shellcheck: OK"; \
 	else echo "shellcheck: not installed, skipped"; fi
 

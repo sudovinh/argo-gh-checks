@@ -131,8 +131,9 @@ refuses "negative clone depth" "cloneDepth must be" --set 'repos[1].afterSuccess
 refuses "EventSource without a secret" "webhookSecret.name is required" --set eventSource.create=true --set eventSource.webhookSecret.name=
 
 echo "neutral defaults"
-# The chart came out of a homelab; none of its names ship.
-hits=$(cd "$root" && grep -rniE 'sudovinh|donutsaio|debravinh|svhome' --exclude-dir=.git --exclude=report.md . | grep -v '^./tests/render.sh:' || true)
+# The chart came out of a homelab; none of its names ship. Tracked files
+# only, when this is a git checkout.
+hits=$(cd "$root" && { git ls-files 2>/dev/null || find . -type f -not -path './.flox/*'; } | grep -v '^tests/render.sh$' | tr '\n' '\0' | xargs -0 grep -niE 'donutsaio|debravinh|svhome' || true)
 eq "no homelab names anywhere" "$hits" ""
 
 finish

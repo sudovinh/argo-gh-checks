@@ -1,0 +1,13 @@
+schema-version = "1.13.0"
+
+# Tools `make test` needs. `flox activate -- make test`
+[install]
+kubernetes-helm.pkg-path = "kubernetes-helm"
+kubectl.pkg-path = "kubectl"          # `kubectl kustomize` for examples/kustomize
+yq-go.pkg-path = "yq-go"              # mikefarah yq v4
+jq.pkg-path = "jq"
+shellcheck.pkg-path = "shellcheck"
+gnumake.pkg-path = "gnumake"
+
+[options]
+systems = ["aarch64-darwin", "aarch64-linux", "x86_64-darwin", "x86_64-linux"]

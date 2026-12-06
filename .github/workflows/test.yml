@@ -15,10 +15,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      # Same tools as a local run: .flox/env/manifest.lock pins them.
+      - uses: flox/install-flox-action@5bb9eaaffbeaa699a8251a1ae21ecf4c8e0e37d4 # v2.7.0
+      - uses: flox/activate-action@6abc249840d01f0c59473f21ba74821564d320b7 # v2.0.0
         with:
-          version: v3.20.2
-      # yq (mikefarah v4), jq, kubectl and shellcheck come with the runner image.
-      - name: Tool versions
-        run: helm version --short && yq --version && jq --version && shellcheck --version | head -2
-      - run: make test
+          command: make test

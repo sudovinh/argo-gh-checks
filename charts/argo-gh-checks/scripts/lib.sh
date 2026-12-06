@@ -56,6 +56,7 @@ export_env() {
     [ -n "$kv" ] || continue
     case "$kv" in *=*) ;; *) die "bad env line";; esac
     case "${kv%%=*}" in ""|[0-9]*|*[!A-Za-z0-9_]*) die "bad env name";; esac
+    # shellcheck disable=SC2163  # $kv is NAME=value: export it as written
     export "$kv"
   done <<ENV
 $envs

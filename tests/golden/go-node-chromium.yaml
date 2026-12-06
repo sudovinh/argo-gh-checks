@@ -49,6 +49,7 @@ data:
   # Identity for commits the pipeline makes (the badge branch).
   gitUserName: "argo-gh-checks"
   gitUserEmail: "argo-gh-checks@users.noreply.github.com"
+
 ---
 # Source: argo-gh-checks/templates/rbac.yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -124,6 +125,7 @@ subjects:
   - kind: ServiceAccount
     name: argo-gh-checks-workflow
     namespace: ci
+
 ---
 # Source: argo-gh-checks/templates/sensor.yaml
 # example-org/webapp events -> repo-checks Workflow.
@@ -279,6 +281,7 @@ spec:
                 dependencyName: push
                 dataKey: body.after
               dest: spec.arguments.parameters.1.value
+
 ---
 # Source: argo-gh-checks/templates/workflowtemplate-ci-lib.yaml
 # Shared steps for CI workflows, called with templateRef (no entrypoint).
@@ -388,6 +391,7 @@ spec:
                 [ -n "$kv" ] || continue
                 case "$kv" in *=*) ;; *) die "bad env line";; esac
                 case "${kv%%=*}" in ""|[0-9]*|*[!A-Za-z0-9_]*) die "bad env name";; esac
+                # shellcheck disable=SC2163  # $kv is NAME=value: export it as written
                 export "$kv"
               done <<ENV
             $envs
@@ -537,6 +541,7 @@ spec:
                 [ -n "$kv" ] || continue
                 case "$kv" in *=*) ;; *) die "bad env line";; esac
                 case "${kv%%=*}" in ""|[0-9]*|*[!A-Za-z0-9_]*) die "bad env name";; esac
+                # shellcheck disable=SC2163  # $kv is NAME=value: export it as written
                 export "$kv"
               done <<ENV
             $envs
@@ -708,6 +713,7 @@ spec:
                 [ -n "$kv" ] || continue
                 case "$kv" in *=*) ;; *) die "bad env line";; esac
                 case "${kv%%=*}" in ""|[0-9]*|*[!A-Za-z0-9_]*) die "bad env name";; esac
+                # shellcheck disable=SC2163  # $kv is NAME=value: export it as written
                 export "$kv"
               done <<ENV
             $envs
@@ -764,6 +770,7 @@ spec:
           - name: github-token
             mountPath: /gh
             readOnly: true
+
 ---
 # Source: argo-gh-checks/templates/workflowtemplate-repo-checks.yaml
 # Generic repo checks: commit status `pending`, clone at the sha, run every
@@ -989,6 +996,7 @@ spec:
                 [ -n "$kv" ] || continue
                 case "$kv" in *=*) ;; *) die "bad env line";; esac
                 case "${kv%%=*}" in ""|[0-9]*|*[!A-Za-z0-9_]*) die "bad env name";; esac
+                # shellcheck disable=SC2163  # $kv is NAME=value: export it as written
                 export "$kv"
               done <<ENV
             $envs
@@ -1115,6 +1123,7 @@ spec:
                 [ -n "$kv" ] || continue
                 case "$kv" in *=*) ;; *) die "bad env line";; esac
                 case "${kv%%=*}" in ""|[0-9]*|*[!A-Za-z0-9_]*) die "bad env name";; esac
+                # shellcheck disable=SC2163  # $kv is NAME=value: export it as written
                 export "$kv"
               done <<ENV
             $envs
