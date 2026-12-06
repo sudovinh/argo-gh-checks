@@ -61,14 +61,19 @@ repos:
         timeout: 20m
         memory: 2Gi
 EOF
-helm upgrade --install argo-gh-checks charts/argo-gh-checks -n ci -f my-values.yaml
+helm upgrade --install argo-gh-checks oci://ghcr.io/sudovinh/charts/argo-gh-checks --version 0.2.0 \
+  -n ci -f my-values.yaml
 ```
+
+The `oci://` URL needs Helm 3.8 or later. From a clone checked out at the
+tag, `charts/argo-gh-checks` in its place installs the same chart.
 
 The Sensors listen to an EventSource named `github`. If the cluster has
 none, add `eventSource.create: true` and a webhook secret
 (`docs/runbook.md`, "Install"). Then add a webhook to the repo with push and
 pull request events (`docs/runbook.md`, "Onboard a repo"). Every value is documented in
-[`values.yaml`](charts/argo-gh-checks/values.yaml).
+[`values.yaml`](charts/argo-gh-checks/values.yaml); a mistyped key fails the
+install (`values.schema.json`, and the chart's own checks for `repos[]`).
 
 ### With Kustomize
 
@@ -80,7 +85,7 @@ Point a kustomization at it, patch your settings into the
 ```yaml
 namespace: ci
 resources:
-  - github.com/sudovinh/argo-gh-checks//manifests?ref=v0.1.1
+  - github.com/sudovinh/argo-gh-checks//manifests?ref=v0.2.0
   - sensor.yaml
 patches:
   - target: {kind: ConfigMap, name: argo-gh-checks-config}
@@ -101,8 +106,9 @@ pinned in `.flox/env/manifest.lock`; CI runs the same environment). Without
 Flox, `make test` needs helm (3 or 4; CI runs 4), yq v4, jq and bash. No cluster either way. It lints the
 chart, asserts on rendered manifests, runs the rendered step scripts against
 stub git and curl, checks the Sensor filters against sample payloads,
-compares renders with `tests/golden/`, and fails if `manifests/` has drifted
-from the chart (`make manifests` regenerates it).
+compares renders with `tests/golden/`, and fails if `manifests/` or the
+version pins in the docs have drifted from the chart (`make manifests`
+regenerates the former).
 
 `make e2e` needs docker, openssl and curl as well. It creates a kind cluster, installs Argo
 Workflows, Argo Events and the chart, posts signed webhooks, and expects a

@@ -1,6 +1,6 @@
 # One repo's checks without Helm: the base, your settings, and a Sensor you
 # own. Outside this repo, pin the base by tag:
-#   - github.com/sudovinh/argo-gh-checks//manifests?ref=v0.1.1
+#   - github.com/sudovinh/argo-gh-checks//manifests?ref=v0.2.0
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 # Argo Workflows and Argo Events must both watch this namespace.
