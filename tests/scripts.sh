@@ -37,7 +37,10 @@ case "$1" in
     # FAKE_FETCH=authfail: reject requests that carry the token header.
     [ "${FAKE_FETCH:-}" = authfail ] && [ -n "${GIT_CONFIG_COUNT:-}" ] && exit 128
     exit 0 ;;
-  ls-remote) exit "${FAKE_LSREMOTE_RC:-2}" ;;
+  ls-remote)
+    # Branch heads listing vs. the badge-branch existence probe.
+    case "$*" in *'refs/heads/*'*) printf '%s\n' "${FAKE_HEADS:-}"; exit "${FAKE_HEADS_RC:-0}" ;; esac
+    exit "${FAKE_LSREMOTE_RC:-2}" ;;
   rev-parse) echo "${FAKE_HEAD:-}" ;;
 esac
 exit 0
@@ -137,7 +140,7 @@ st STATE=pending WF_URL= FAKE_CURL_RC=22
 rejects "rejected post fails the step" "status post failed"
 
 echo "badge"
-bd() { run badge REPO=example-org/infra.tf LABEL=checks FILE=checks.svg BRANCH=badges WF_NAME=wf-1 \
+bd() { run badge REPO=example-org/infra.tf SHA=$sha FAKE_HEADS="$sha refs/heads/main" LABEL=checks FILE=checks.svg BRANCH=badges WF_NAME=wf-1 \
   GIT_USER_NAME=argo-gh-checks GIT_USER_EMAIL=argo-gh-checks@users.noreply.github.com "$@"; }
 bd STATE=Succeeded
 ok "pushes a badge"
@@ -150,6 +153,11 @@ if grep -q '>failing<' "$work/w/b/checks.svg"; then pass "svg says failing"; els
 bd STATE=Failed FAKE_LSREMOTE_RC=128
 rejects "unreadable repo does not push" "can't read"
 not_logged "no push after a read error" "git push"
+bd STATE=Failed FAKE_HEADS="0000000000000000000000000000000000000000 refs/heads/main"
+ok "superseded commit is not an error"
+not_logged "superseded commit does not push" "git push"
+bd STATE=Succeeded FAKE_HEADS_RC=128
+rejects "unreadable heads do not push" "can't read"
 bd STATE=Succeeded LABEL='a<b'
 rejects "rejects label with markup" "bad label"
 bd STATE=Succeeded FILE=../x.svg

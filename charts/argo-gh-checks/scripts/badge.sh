@@ -3,6 +3,7 @@
 # The branch is one force-pushed commit holding every badge file; other
 # files on it are kept. Callers set continueOn: a badge never changes the
 # result.
+check_sha "$SHA"
 check_repo "$REPO"
 case "$LABEL" in *[!A-Za-z0-9\ ._-]*|"") die "bad label";; esac
 case "$FILE" in *[!A-Za-z0-9._-]*|.*) die "bad file";; *.svg) ;; *) die "bad file";; esac
@@ -20,6 +21,13 @@ git init -q b
 cd b
 git remote add origin "https://github.com/$REPO.git"
 git symbolic-ref HEAD "refs/heads/$BRANCH"
+# Runs finish out of order. Only a commit some branch still points at may
+# set the badge, so a slow old run cannot overwrite a newer result.
+heads=$(git ls-remote origin 'refs/heads/*') || die "can't read $REPO (token?)"
+case "$heads" in
+  *"$SHA"*) ;;
+  *) echo "$SHA is no longer a branch head; badge left as it is"; exit 0 ;;
+esac
 # Exit 2 = no such branch yet; anything else is an error, not a reason to
 # push a branch that drops the other badge files.
 if git ls-remote -q --exit-code origin "refs/heads/$BRANCH" >/dev/null; then

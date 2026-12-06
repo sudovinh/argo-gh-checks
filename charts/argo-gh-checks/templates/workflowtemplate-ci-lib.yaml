@@ -98,11 +98,13 @@ spec:
             mountPath: /gh
             readOnly: true
 
-    # README badge pushed to a branch of the repo. Callers set continueOn.
+    # README badge pushed to a branch of the repo, unless `sha` is no longer
+    # a branch head. Callers set continueOn.
     - name: badge
       inputs:
         parameters:
           - name: repo
+          - name: sha
           - name: state
           - name: label
             value: {{ .Values.badge.label | quote }}
@@ -117,6 +119,8 @@ spec:
           {{- include "agc.scriptEnv" . | nindent 10 }}
           - name: REPO
             value: "{{`{{inputs.parameters.repo}}`}}"
+          - name: SHA
+            value: "{{`{{inputs.parameters.sha}}`}}"
           - name: STATE
             value: "{{`{{inputs.parameters.state}}`}}"
           - name: LABEL

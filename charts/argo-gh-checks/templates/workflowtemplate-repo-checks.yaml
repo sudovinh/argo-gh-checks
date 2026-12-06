@@ -249,6 +249,8 @@ spec:
               parameters:
                 - name: repo
                   value: "{{`{{workflow.parameters.repo}}`}}"
+                - name: sha
+                  value: "{{`{{workflow.parameters.sha}}`}}"
                 - name: state
                   value: "{{`{{workflow.status}}`}}"
   ttlStrategy:
