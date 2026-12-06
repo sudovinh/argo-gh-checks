@@ -46,12 +46,13 @@ bot account and token for cloning, and commit statuses cover pass/fail. This
 is the weakest part of the security model (see `threat-model.md`); an App is
 the first thing to change if the token's reach matters to you.
 
-**Check config lives in the chart, not in the repo.** An in-repo pipeline
+**Check config lives in the Sensor, not in the repo.** An in-repo pipeline
 file would let a PR change what runs. Here the Sensor fixes repo, image and
 commands; the webhook supplies only the sha. A PR can still change what its
 own commands do (a Makefile target, a test), but it cannot change which image
 runs, add steps that see the token, or turn checks off. The cost: changing a
-check means a chart release, and a PR cannot test a new check before merge.
+check means a deploy to the cluster, and a PR cannot test a new check before
+merge.
 
 **One tools image per repo instead of installing tools at runtime.** Each
 check runs in an image that already has its tools, built once and pinned by
@@ -70,7 +71,7 @@ see `limitations.md`.
 Only `sha` comes from the webhook. Every step reads its inputs as env vars
 and checks them before use; nothing is spliced into shell text. `sha` must be
 40 lowercase hex characters. `repo` must be `owner/name` with an owner in
-`github.allowedOwners`. Status context and description are limited to
+the allowlist (`github.allowedOwners`, or `allowedOwners` in the ConfigMap). Status context and description are limited to
 characters that need no JSON escaping, because the curl image has no jq and
 the body is built with `printf`.
 
@@ -104,9 +105,9 @@ must be unique.
 
 Rejected alternatives:
 
-- Encode at render time in the chart. It works, and an earlier version did
-  it, but only Helm can do it: a hand-written Sensor would need its commands
-  base64-encoded by hand, and the UI showed base64.
+- Encode at render time in the chart. Only Helm can do that: a hand-written
+  Sensor would need its commands base64-encoded by hand, and the Argo UI
+  would show base64.
 - Pass the whole list and an index, and parse JSON in the pod. Needs jq in
   every tools image.
 - A ConfigMap per repo with one file per check. No escaping, but the

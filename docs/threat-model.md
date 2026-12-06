@@ -15,7 +15,7 @@
 | Webhook endpoint | Anyone who can reach it | HMAC (`X-Hub-Signature-256`) in the EventSource |
 | Event payload | GitHub, and through it anyone who can push or open a PR | Sensor filters; only `sha` is used |
 | Code in a PR | Anyone with push access; fork authors if `forkPullRequests` is on | Runs in check pods without the token |
-| Chart values | Whoever deploys the chart | Render-time validation; treated as trusted |
+| Chart values, or your own Sensor | Whoever deploys them | Trusted. The chart validates values at render time; a hand-written Sensor is not checked |
 | Code on a push branch | Anyone who can merge | Runs `afterSuccess` with the token |
 
 ## Controls
@@ -30,8 +30,8 @@
   regex-escaped, so `example-org/app` does not match `example-org/app-old`.
 - **Fork PRs off by default.** A fork PR's head repo differs from the base
   repo, and the PR dependency requires them to match.
-- **Owner allowlist.** Every step refuses a repo whose owner is not in
-  `github.allowedOwners`, and the token header is scoped to that owner's
+- **Owner allowlist.** Every step refuses a repo whose owner is not in the
+  allowlist (`allowedOwners` in the ConfigMap), and the token header is scoped to that owner's
   URLs. A hand-submitted Workflow cannot send the token to another owner.
 - **Token kept from PR code.** Check pods do not mount the token and mount
   the checkout read-only. Only the after-success pod mounts it, and only push

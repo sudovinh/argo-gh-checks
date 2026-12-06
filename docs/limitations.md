@@ -5,7 +5,7 @@
 - **One commit status per run.** All checks report as one context. There are
   no per-check statuses, no Check Runs, no annotations, and no re-run button
   in the GitHub UI. Re-run by redelivering the webhook or by hand.
-- **Checks change with the chart, not the PR.** A PR cannot add or change a
+- **Checks change with the Sensor, not the PR.** A PR cannot add or change a
   check and test it before merge.
 - **No cache.** Every run downloads modules and packages and builds from
   scratch. A cold run of the Go + Chromium example took about 16 minutes
@@ -29,6 +29,7 @@
   security context, so a Chromium check cannot get a seccomp profile that
   allows its sandbox.
 - **Lost webhooks stay lost.** GitHub does not retry failed deliveries.
-- **Not yet run in a cluster in this form.** The templates come from a
-  working setup, but this chart's renders are verified offline only. See
-  `runbook.md`, "Verify a new install".
+- **Partly verified in a cluster.** The chart's WorkflowTemplates have run
+  there from a hand-submitted Workflow. A chart-rendered Sensor receiving a
+  real webhook, the fork-PR filter and the Kustomize overlay are tested
+  offline only. See `runbook.md`, "Verify a new install".
