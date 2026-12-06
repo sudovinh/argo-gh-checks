@@ -6,13 +6,16 @@ chart or a Kustomize base; both ship the same objects.
 
 ## Requirements
 
-- Argo Workflows (v3.4 or later, for `workflowtaskresults` executor RBAC
-  and expression templates) watching the install namespace.
+- Argo Workflows watching the install namespace. Tested on 4.1. The
+  fan-out expression and `synchronization.mutexes` need a recent release:
+  going by the upstream source, 3.6.14, 3.7.5 or 4.0 at least. Older
+  versions are untested.
 - Argo Events with an EventBus in that namespace, and a GitHub EventSource
   (the chart can create one).
 - A webhook endpoint GitHub can reach over HTTPS.
 - A GitHub token in a Secret, and one tools image per repo with `bash`,
-  `base64` and the repo's tools, runnable as uid 1000.
+  `base64`, `cp` and the repo's tools, runnable as uid 1000. An image used
+  for `afterSuccess` also needs `git` and `tr`.
 
 ## Flow
 
@@ -53,8 +56,10 @@ EOF
 helm upgrade --install argo-gh-checks charts/argo-gh-checks -n ci -f my-values.yaml
 ```
 
-Then add a webhook to the repo with push and pull request events
-(`docs/runbook.md`, "Onboard a repo"). Every value is documented in
+The Sensors listen to an EventSource named `github`. If the cluster has
+none, add `eventSource.create: true` and a webhook secret
+(`docs/runbook.md`, "Install"). Then add a webhook to the repo with push and
+pull request events (`docs/runbook.md`, "Onboard a repo"). Every value is documented in
 [`values.yaml`](charts/argo-gh-checks/values.yaml).
 
 ### With Kustomize
@@ -85,7 +90,7 @@ regex-escaped, as the example does (`docs/threat-model.md`).
 
 `flox activate -- make test` brings its own tools ([Flox](https://flox.dev),
 pinned in `.flox/env/manifest.lock`; CI runs the same environment). Without
-Flox, `make test` needs helm, yq v4, jq and bash. No cluster either way. It lints the
+Flox, `make test` needs helm (3 or 4; CI runs 4), yq v4, jq and bash. No cluster either way. It lints the
 chart, asserts on rendered manifests, runs the rendered step scripts against
 stub git and curl, checks the Sensor filters against sample payloads,
 compares renders with `tests/golden/`, and fails if `manifests/` has drifted

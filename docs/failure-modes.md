@@ -64,9 +64,22 @@ write to the repo.
 
 **Seen:** status `failure` although every check passed. **Behaviour:** the
 command's failure fails the run, by design: a release step that silently
-fails would be worse. Runs of the same repo wait on a mutex, so two pushes
-do not race for the same tag. **Recover:** fix the cause and resubmit with
+fails would be worse. Runs of the same repo take a lock for this step, so
+two never run it at once. The lock does not order them: if a later push
+finishes its checks first, its command runs first. A command that tags or
+deploys should check that `$SHA` is still the branch head. **Recover:** fix the cause and resubmit with
 the same sha (`runbook.md`).
+
+## Status stuck on pending
+
+**Seen:** the commit stays `pending` after the run is gone, or a run stays
+Running. **Behaviour:** the exit handler posts the final status, retried
+twice. It never runs if the Workflow is deleted or stopped with
+`argo terminate`, and it fails if the token Secret or the settings ConfigMap
+is removed or loses a key mid-run (for example a `helm uninstall`). A status
+pod that cannot start is ended by its own deadline
+(`workflow.stepDeadlineSeconds`). **Recover:** resubmit the commit
+(`runbook.md`); the new run overwrites the status.
 
 ## Cluster or Argo down
 

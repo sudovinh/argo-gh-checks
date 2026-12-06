@@ -95,7 +95,8 @@ it there (`sprig.b64enc(jsonpath(workflow.parameters.checks, ...))`). The raw
 parameter has been through no substitution, and the base64 alphabet
 (`A-Za-z0-9+/=`) has nothing a later one touches. The pod decodes it with
 `base64 -d`, so the tools image needs only `sh`, `bash`, `base64` and `cp`,
-which coreutils or busybox provide. The decoded command goes to `bash -ec`
+which coreutils or busybox provide (the after-success step also uses `git`
+and `tr`). The decoded command goes to `bash -ec`
 as an argument, never into template text. Per-repo env and the after-success
 command are encoded the same way.
 
@@ -131,6 +132,15 @@ generates each Sensor with anchored, regex-escaped filters. A hand-written
 Sensor gets neither; `examples/kustomize/sensor.yaml` is chart output to
 copy from. The base ships an empty allowlist, so an install that skips the
 ConfigMap patch refuses every run instead of trusting every owner.
+
+## What counts as the interface
+
+Hand-written Sensors and other workflows depend on these, so changing one
+is a breaking change: the `repo-checks` parameter names, and `sha` being
+its second parameter (Sensors overwrite it by index); the `ci-lib` template
+names and their inputs; the ConfigMap's keys; and the `repos[]` shape in
+`values.yaml`. Everything else, including the step scripts, can change in
+any release.
 
 ## Filters
 

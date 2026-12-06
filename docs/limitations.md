@@ -1,5 +1,7 @@
 # Limitations
 
+- **Recent Argo Workflows only.** Tested on 4.1; see the README for the
+  minimum the upstream source implies.
 - **github.com only.** URLs for git and the API are fixed. GitHub Enterprise
   Server would need both made configurable.
 - **One commit status per run.** All checks report as one context. There are
@@ -11,6 +13,8 @@
   scratch. A cold run of the Go + Chromium example took about 16 minutes
   in-cluster (browser check 15.5, server 11) against 14.7 and 6.6 minutes on
   GitHub-hosted runners.
+- **After-success runs are not ordered.** They are serialized per repo, but
+  an older commit's can run after a newer one's.
 - **No cancellation.** A new push does not stop the previous run of the same
   PR.
 - **Fork PRs are off by default.** Turning them on runs strangers' code in

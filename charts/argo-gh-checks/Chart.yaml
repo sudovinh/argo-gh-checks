@@ -3,6 +3,12 @@ name: argo-gh-checks
 description: GitHub PR and push checks on Argo Workflows and Argo Events, without CI runners.
 type: application
 version: 0.1.0
+home: https://github.com/sudovinh/argo-gh-checks
+sources:
+  - https://github.com/sudovinh/argo-gh-checks
+maintainers:
+  - name: sudovinh
+    url: https://github.com/sudovinh
 keywords: [argo-workflows, argo-events, github, ci]
 annotations:
   licenses: Apache-2.0

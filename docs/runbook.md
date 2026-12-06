@@ -26,7 +26,8 @@ that ConfigMap or your Sensor.
 ## Onboard a repo
 
 1. Build a tools image with everything the checks need, runnable as uid
-   1000 with `bash` and `base64`. See `examples/*/Dockerfile`.
+   1000 with `bash`, `base64` and `cp` (plus `git` and `tr` if the repo
+   uses `afterSuccess`). See `examples/*/Dockerfile`.
 2. Add an entry to `repos[]`. Run `make test` if you keep values in this
    repo, or `helm template` to see the Sensor.
 3. In the repo: Settings, Webhooks, Add. Payload URL is the EventSource's
@@ -57,21 +58,30 @@ tests cannot run. On first install, check in the cluster:
 
 ## Run checks by hand
 
-After an outage, or to re-run a commit. This takes the checks from the
-rendered Sensor:
+After an outage, or to re-run a commit. Take the whole Workflow from the
+Sensor in the cluster, so image, checks, env and status context all match,
+and set the sha. `checks-pr` is the PR trigger; `checks-push` also runs the
+badge and after-success:
 
 ```sh
-checks=$(helm template argo-gh-checks charts/argo-gh-checks -f my-values.yaml \
-  | yq -N 'select(.kind == "Sensor" and .metadata.name == "infra-checks")
-      | .spec.triggers[0].template.argoWorkflow.source.resource.spec.arguments.parameters[]
-      | select(.name == "checks") | .value')
+kubectl -n ci get sensor infra-checks -o yaml \
+  | SHA=<full sha> yq '.spec.triggers[] | select(.template.name == "checks-pr")
+      | .template.argoWorkflow.source.resource
+      | (.spec.arguments.parameters[] | select(.name == "sha")).value = strenv(SHA)' \
+  | kubectl -n ci create -f -
+```
+
+To build one from scratch instead:
+
+```sh
 argo submit -n ci --from workflowtemplate/repo-checks \
   -p repo=example-org/infra -p sha=<full sha> \
-  -p image=registry.example.com/ci/infra-ci:1.0.0 -p checks="$checks" --wait
+  -p image=registry.example.com/ci/infra-ci:1.0.0 \
+  -p checks='[{"name":"lint","command":"make lint"}]' --wait
 ```
 
 Add `-p clone_depth=0 -p after_success='scripts/release.sh patch'` to run a
-release step. A one-off check: `-p checks='[{"name":"lint","command":"make lint"}]'`.
+release step, and `-p context=...` if the repo overrides the status context.
 
 ## Read the commands of a run
 

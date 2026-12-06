@@ -3,4 +3,4 @@ Rendered {{ len .Values.repos }} Sensor(s) and the {{ .Values.workflowTemplates.
 Before the first run:
 - Secret {{ .Values.github.tokenSecret.name }} (key {{ .Values.github.tokenSecret.key }}) holds the GitHub token.
 - Each repo has a webhook to the EventSource "{{ .Values.eventSource.name }}" with push and pull request events.
-See docs/runbook.md.
+See https://github.com/sudovinh/argo-gh-checks/blob/main/docs/runbook.md

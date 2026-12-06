@@ -32,16 +32,23 @@
   repo, and the PR dependency requires them to match.
 - **Owner allowlist.** Every step refuses a repo whose owner is not in the
   allowlist (`allowedOwners` in the ConfigMap), and the token header is scoped to that owner's
-  URLs. A hand-submitted Workflow cannot send the token to another owner.
+  URLs. This binds the built-in steps only: whoever can submit a Workflow
+  can set `after_success` and read the token (see "Status forgery").
 - **Token kept from PR code.** Check pods do not mount the token and mount
-  the checkout read-only. Only the after-success pod mounts it, and only push
-  triggers set an after-success command.
+  the checkout read-only. The clone, status and badge pods mount it but run
+  no repo code. The after-success pod mounts it and does run repo code, and
+  only push triggers set an after-success command.
 - **Least RBAC.** The Sensor's account can create Workflows and read
   WorkflowTemplates. Workflow pods can only write `workflowtaskresults`.
 - **Non-root pods.** Every pod runs as a fixed non-root uid.
 
 ## Residual risks
 
+- **PR code holds a Kubernetes token.** Check pods run as the workflow
+  ServiceAccount, whose token the Argo executor needs, so PR code can
+  create and patch `workflowtaskresults` in the namespace. Whether that can
+  alter another run's result was not established. Giving the executor its
+  own ServiceAccount would close this; it is not done yet.
 - **PR code runs in your cluster.** Check pods have no token, but they run
   arbitrary code from anyone who can push a branch, with the pod network.
   Apply a NetworkPolicy to the namespace if that network reaches anything

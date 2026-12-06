@@ -1,5 +1,6 @@
-# Settings the step pods read as env vars. A change applies to the next
-# run: every run starts new pods.
+# Settings the step pods read as env vars when each pod starts. A change
+# reaches pods that start after it, including the later steps of a run
+# already in progress.
 apiVersion: v1
 kind: ConfigMap
 metadata:

@@ -5,3 +5,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  # Base images of the example tools images.
+  - package-ecosystem: docker
+    directories: [/examples/tofu, /examples/go-node-chromium]
+    schedule:
+      interval: monthly

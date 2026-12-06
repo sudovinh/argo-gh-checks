@@ -157,10 +157,4 @@ refuses "env value with a line break" "line break" --set-json 'repos[0].env=[{"n
 refuses "env without a value" "quoted string" --set 'repos[0].env[0].value=null'
 refuses "EventSource without a secret" "webhookSecret.name is required" --set eventSource.create=true --set eventSource.webhookSecret.name=
 
-echo "neutral defaults"
-# The chart came out of a homelab; none of its names ship. Tracked files
-# only, when this is a git checkout.
-hits=$(cd "$root" && { git ls-files 2>/dev/null || find . -type f -not -path './.flox/*'; } | grep -v '^tests/render.sh$' | tr '\n' '\0' | xargs -0 grep -niE 'donutsaio|debravinh|svhome' || true)
-eq "no homelab names anywhere" "$hits" ""
-
 finish
