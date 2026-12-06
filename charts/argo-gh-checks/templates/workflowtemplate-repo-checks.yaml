@@ -16,6 +16,11 @@ spec:
   entrypoint: main
   onExit: exit-handler
   serviceAccountName: {{ .Values.workflow.serviceAccount.name }}
+  # No pod mounts its own account's token. Argo's own containers get the
+  # executor account's token from a Secret instead.
+  automountServiceAccountToken: false
+  executor:
+    serviceAccountName: {{ .Values.workflow.executorServiceAccount.name }}
   activeDeadlineSeconds: {{ .Values.workflow.activeDeadlineSeconds }}
   # One uid for every pod, so check pods can read what the clone wrote.
   securityContext:

@@ -41,10 +41,20 @@ workflowTemplates:
 
 workflow:
   serviceAccount:
-    # Creates a ServiceAccount with the Argo executor's minimum RBAC
-    # (workflowtaskresults). Set false to use an existing one.
+    # Identity the workflow pods run as. It has no API rights and its token
+    # is not mounted. Set create false to use an existing one.
     create: true
     name: argo-gh-checks-workflow
+  executorServiceAccount:
+    # Argo adds containers of its own (init, wait) to every pod; they report
+    # step results as this account. Its token is mounted into those
+    # containers only, never the one running your commands. create makes
+    # the account, a Role for workflowtaskresults, and the token Secret Argo
+    # looks up by name: <name>.service-account-token. With create false,
+    # supply all of them yourself (templates/rbac.yaml shows the shape);
+    # without the Secret, pods wait in ContainerCreating.
+    create: true
+    name: argo-gh-checks-executor
   # Backstop for the whole run. Must cover the longest check timeout plus
   # clone, image pulls and afterSuccess.
   activeDeadlineSeconds: 2700

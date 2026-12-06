@@ -10,12 +10,11 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.2.0
+    helm.sh/chart: argo-gh-checks-0.3.0
 ---
 # Source: argo-gh-checks/templates/rbac.yaml
-# Identity the workflow pods run as. The Argo executor (v3.4+) reports step
-# results through workflowtaskresults; the pods need nothing else from the
-# API server.
+# Identity the workflow pods run as. It has no API rights, and repo-checks
+# turns its token mount off: code under test gets no Kubernetes credential.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -25,8 +24,40 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.2.0
-automountServiceAccountToken: true
+    helm.sh/chart: argo-gh-checks-0.3.0
+automountServiceAccountToken: false
+---
+# Source: argo-gh-checks/templates/rbac.yaml
+# Identity of Argo's own containers in each pod (init, wait). They report
+# step results through workflowtaskresults and need nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argo-gh-checks-executor
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+    app.kubernetes.io/instance: t
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: argo-gh-checks-0.3.0
+automountServiceAccountToken: false
+---
+# Source: argo-gh-checks/templates/rbac.yaml
+# Argo mounts this token into its own containers only. It finds the Secret
+# by this name. The token does not expire; docs/runbook.md has the rotation.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: argo-gh-checks-executor.service-account-token
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: argo-gh-checks
+    app.kubernetes.io/instance: t
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: argo-gh-checks-0.3.0
+  annotations:
+    kubernetes.io/service-account.name: argo-gh-checks-executor
+type: kubernetes.io/service-account-token
 ---
 # Source: argo-gh-checks/templates/configmap.yaml
 # Settings the step pods read as env vars when each pod starts. A change
@@ -41,7 +72,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.2.0
+    helm.sh/chart: argo-gh-checks-0.3.0
 data:
   # Space-separated GitHub owners the token may be sent to.
   allowedOwners: "example-org"
@@ -64,7 +95,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.2.0
+    helm.sh/chart: argo-gh-checks-0.3.0
 rules:
   - apiGroups: [argoproj.io]
     resources: [workflows]
@@ -77,13 +108,13 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: argo-gh-checks-workflow
+  name: argo-gh-checks-executor
   namespace: ci
   labels:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.2.0
+    helm.sh/chart: argo-gh-checks-0.3.0
 rules:
   - apiGroups: [argoproj.io]
     resources: [workflowtaskresults]
@@ -99,7 +130,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.2.0
+    helm.sh/chart: argo-gh-checks-0.3.0
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -113,20 +144,20 @@ subjects:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: argo-gh-checks-workflow
+  name: argo-gh-checks-executor
   namespace: ci
   labels:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.2.0
+    helm.sh/chart: argo-gh-checks-0.3.0
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: argo-gh-checks-workflow
+  name: argo-gh-checks-executor
 subjects:
   - kind: ServiceAccount
-    name: argo-gh-checks-workflow
+    name: argo-gh-checks-executor
     namespace: ci
 
 ---
@@ -145,7 +176,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.2.0
+    helm.sh/chart: argo-gh-checks-0.3.0
 spec:
   template:
     serviceAccountName: argo-gh-checks-sensor
@@ -210,7 +241,7 @@ spec:
                   app.kubernetes.io/name: argo-gh-checks
                   app.kubernetes.io/instance: t
                   app.kubernetes.io/managed-by: Helm
-                  helm.sh/chart: argo-gh-checks-0.2.0
+                  helm.sh/chart: argo-gh-checks-0.3.0
               spec:
                 workflowTemplateRef:
                   name: repo-checks
@@ -260,7 +291,7 @@ spec:
                   app.kubernetes.io/name: argo-gh-checks
                   app.kubernetes.io/instance: t
                   app.kubernetes.io/managed-by: Helm
-                  helm.sh/chart: argo-gh-checks-0.2.0
+                  helm.sh/chart: argo-gh-checks-0.3.0
               spec:
                 workflowTemplateRef:
                   name: repo-checks
@@ -311,7 +342,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.2.0
+    helm.sh/chart: argo-gh-checks-0.3.0
 spec:
   templates:
     # Fetch one commit into /work/src. `depth` 0 = full history and tags.
@@ -845,11 +876,16 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.2.0
+    helm.sh/chart: argo-gh-checks-0.3.0
 spec:
   entrypoint: main
   onExit: exit-handler
   serviceAccountName: argo-gh-checks-workflow
+  # No pod mounts its own account's token. Argo's own containers get the
+  # executor account's token from a Secret instead.
+  automountServiceAccountToken: false
+  executor:
+    serviceAccountName: argo-gh-checks-executor
   activeDeadlineSeconds: 2700
   # One uid for every pod, so check pods can read what the clone wrote.
   securityContext:

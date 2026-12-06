@@ -107,6 +107,24 @@ eq "every container drops all capabilities" \
   "$(yq -N 'select(.kind == "WorkflowTemplate") | .spec.templates[] | select(has("container")) | .container.securityContext.capabilities.drop | join(",")' "$out" | sort -u)" "ALL"
 eq "the volume is writable by the run's group" "$(wt repo-checks | yq '.spec.securityContext.fsGroup')" "1000"
 
+eq "repo-checks turns token automount off" "$(wt repo-checks | yq '.spec.automountServiceAccountToken')" "false"
+eq "Argo's containers use the executor account" "$(wt repo-checks | yq '.spec.executor.serviceAccountName')" "argo-gh-checks-executor"
+eq "no template overrides the account, automount or executor" \
+  "$(yq -N 'select(.kind == "WorkflowTemplate") | .spec.templates[] | select(has("serviceAccountName") or has("automountServiceAccountToken") or has("executor")) | .name' "$out")" ""
+eq "only the executor and Sensor accounts are bound to a Role" \
+  "$(yq -N 'select(.kind == "RoleBinding") | .subjects[].name' "$out" | sort | tr '\n' ' ')" "argo-gh-checks-executor argo-gh-checks-sensor "
+eq "the executor may only write task results" \
+  "$(yq -N 'select(.kind == "Role" and .metadata.name == "argo-gh-checks-executor") | .rules | map(.resources[] + ":" + (.verbs | join("+"))) | join(",")' "$out")" "workflowtaskresults:create+patch"
+eq "its token Secret is named as Argo looks it up" \
+  "$(yq -N 'select(.kind == "Secret") | .metadata.name + " " + .type + " " + .metadata.annotations."kubernetes.io/service-account.name"' "$out")" \
+  "argo-gh-checks-executor.service-account-token kubernetes.io/service-account-token argo-gh-checks-executor"
+
+noexec=$(helm template t "$chart" -n ci -f "$values" --set workflow.executorServiceAccount.create=false --set workflow.executorServiceAccount.name=mine)
+eq "create=false ships no executor account, Secret or Role" \
+  "$(printf '%s' "$noexec" | yq -N 'select(.kind == "Secret" or (.metadata.name | test("executor|mine"))) | .kind' | tr '\n' ' ')" ""
+eq "and repo-checks names the given account" \
+  "$(printf '%s' "$noexec" | yq -N 'select(.metadata.name == "repo-checks") | .spec.executor.serviceAccountName')" "mine"
+
 echo "eventsource"
 es=$(helm template t "$chart" -n ci -f "$values" --set eventSource.create=true --set eventSource.url=https://hooks.example.com | yq -N 'select(.kind == "EventSource")')
 eq "EventSource lists the allowed owners" "$(printf '%s' "$es" | yq -N '[.spec.github.github.repositories[].owner] | join(",")')" "example-org,other-org"
@@ -161,6 +179,8 @@ refuses "mistyped top-level key" "workflowUiBaseUrl" --set workflowUiBaseUrl=htt
 refuses "mistyped nested key" "apiURL" --set github.apiURL=https://x
 refuses "string where a number goes" "stepDeadlineSeconds" --set-string workflow.stepDeadlineSeconds=ten
 refuses "mistyped resources key" "limts" --set workflow.checkResources.limts.memory=1Gi
+refuses "one account for pods and executor" "must differ" --set workflow.executorServiceAccount.name=argo-gh-checks-workflow
+refuses "empty executor account name" "executorServiceAccount" --set workflow.executorServiceAccount.name=
 refuses "EventSource without a secret" "webhookSecret.name is required" --set eventSource.create=true --set eventSource.webhookSecret.name=
 
 echo "schema"

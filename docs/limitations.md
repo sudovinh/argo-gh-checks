@@ -33,8 +33,9 @@
   security context, so a Chromium check cannot get a seccomp profile that
   allows its sandbox.
 - **Lost webhooks stay lost.** GitHub does not retry failed deliveries.
-- **What the end-to-end test does not cover.** `make e2e` runs a PR from
-  webhook to green status on kind, and a failing check to a `failure`
-  status. The badge, after-success and the Kustomize overlay are not in it; the first two were checked by hand in a
-  cluster, the overlay is only built offline.
+- **What the end-to-end test does not cover.** `make e2e` covers PR and
+  push runs, after-success, a failing check and the Kustomize base on kind.
+  It never pushes to GitHub: the badge step runs without a real token, and no
+  after-success command pushes. Both pushes were checked by hand in a
+  cluster. The example overlay with its Sensor is only built offline.
 - **JetStream EventBus only.** See the README.

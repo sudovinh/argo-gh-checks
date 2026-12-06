@@ -70,12 +70,22 @@ finishes its checks first, its command runs first. A command that tags or
 deploys should check that `$SHA` is still the branch head. **Recover:** fix the cause and resubmit with
 the same sha (`runbook.md`).
 
+## Pods stuck in ContainerCreating
+
+**Seen:** no status at all; the first pod of every run waits with a
+`FailedMount` event. **Behaviour:** the executor's token Secret
+(`<executor account>.service-account-token`) is missing, so no pod can
+start; each waits out its deadline. A missing executor account fails the
+run at once instead. **Recover:** re-apply the chart or base, which
+recreates the Secret, then resubmit.
+
 ## Status stuck on pending
 
 **Seen:** the commit stays `pending` after the run is gone, or a run stays
 Running. **Behaviour:** the exit handler posts the final status, retried
 twice. It never runs if the Workflow is deleted or stopped with
-`argo terminate`, and it fails if the token Secret or the settings ConfigMap
+`argo terminate`, and it fails if the GitHub token Secret, the executor token Secret or the
+settings ConfigMap
 is removed or loses a key mid-run (for example a `helm uninstall`). A status
 pod that cannot start is ended by its own deadline
 (`workflow.stepDeadlineSeconds`). **Recover:** resubmit the commit

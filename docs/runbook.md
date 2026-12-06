@@ -16,7 +16,7 @@ Commands assume the namespace `ci` and the default names in `values.yaml`.
 3. With `eventSource.create=true`, create the webhook secret too, never
    empty, and expose the Service `github-eventsource-svc` port 12000 at a
    public HTTPS URL.
-4. `helm upgrade --install argo-gh-checks oci://ghcr.io/sudovinh/charts/argo-gh-checks --version 0.2.0 -n ci -f my-values.yaml`
+4. `helm upgrade --install argo-gh-checks oci://ghcr.io/sudovinh/charts/argo-gh-checks --version 0.3.0 -n ci -f my-values.yaml`
 
 With Kustomize, steps 1 to 3 are the same; then build an overlay like
 `examples/kustomize/` and patch `allowedOwners` in the
@@ -40,7 +40,7 @@ that ConfigMap or your Sensor.
 
 ## Verify a new install
 
-`make e2e` checks items 1, 5, 6 and 7 on kind. On your own cluster, with your
+`make e2e` checks items 1, 4, 5, 6, 7 and 8 on kind. On your own cluster, with your
 storage class and Argo versions, check after the first install:
 
 1. A check whose command contains double quotes, `$(...)` and single quotes
@@ -55,6 +55,8 @@ storage class and Argo versions, check after the first install:
 5. `env` values appear in the check pod's environment.
 6. The status links to the run when `workflowsUiBaseUrl` is set.
 7. A PR from a fork starts no Workflow (Sensor logs show the filter drop).
+8. A check running `test ! -e /var/run/secrets/kubernetes.io/serviceaccount`
+   passes: code under test has no Kubernetes token.
 
 ## Run checks by hand
 
@@ -100,11 +102,35 @@ argo get -n ci <workflow> -o json | jq -r '.spec.arguments.parameters[] | select
 4. `argo list -n ci`: did a Workflow start? If so, `argo logs` on its
    failed step. `status-pending` failing means the token.
 
-## Rotate the token
+## Rotate the GitHub token
 
 Update the Secret's `token` key. Pods read it when they start, so nothing
 needs a restart. Runs that failed meanwhile need a redeliver or a manual
 run.
+
+## Rotate the executor token
+
+Delete the executor ServiceAccount and its Secret, then re-apply the chart
+or base at once. A new account gets a new token; deleting only the Secret
+may not. Runs in between fail: do it while idle.
+
+```sh
+kubectl -n ci delete serviceaccount argo-gh-checks-executor
+kubectl -n ci delete secret argo-gh-checks-executor.service-account-token
+```
+
+## Upgrade to 0.3
+
+Workflow pods stop mounting a Kubernetes token; Argo's own containers use a
+new account, `argo-gh-checks-executor`, and its token Secret.
+
+- Upgrade while no runs are in flight. A run started before the upgrade
+  fails and can leave its commit `pending`; resubmit it.
+- Kustomize does not prune: afterwards run
+  `kubectl -n ci delete role,rolebinding argo-gh-checks-workflow`.
+- Your own Workflows that ran as `argo-gh-checks-workflow` need
+  `automountServiceAccountToken: false` and
+  `executor.serviceAccountName: argo-gh-checks-executor`, or their own account.
 
 ## Update a tools image
 

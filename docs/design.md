@@ -23,7 +23,7 @@ now zero.
 | `repo-checks` WorkflowTemplate | The pipeline. Parameters: `repo`, `sha`, `image`, `checks`, `context`, `badge`, `clone_depth`, `after_success`, `env`. |
 | Sensor per `repos[]` entry | Filters, and the fixed config for that repo. Overwrites only `sha`. |
 | `argo-gh-checks-config` ConfigMap | Owner allowlist, GitHub API URL, UI base URL and git identity, read by the step pods as env vars. |
-| Sensor and workflow RBAC | Sensor: create Workflows, read WorkflowTemplates. Workflow pods: `workflowtaskresults` only. |
+| Sensor and workflow RBAC | Sensor: create Workflows, read WorkflowTemplates. Workflow pods: no API rights, and no token mounted for your commands. Argo's own containers: `workflowtaskresults` only, from a separate account. |
 | EventSource (optional) | Off by default, since many clusters already run one. |
 
 ## Decisions

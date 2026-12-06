@@ -69,6 +69,7 @@ unknown keys outside repos[]; formats and repos[] are checked here.
 {{- if not (regexMatch "^[A-Za-z0-9._/-]+$" .Values.badge.branch) }}{{ fail "badge.branch: use letters, digits and ._/-" }}{{ end -}}
 {{- if not (regexMatch "^[A-Za-z0-9 ._-]+$" .Values.badge.label) }}{{ fail "badge.label: use letters, digits, space and ._-" }}{{ end -}}
 {{- if not (regexMatch "^[A-Za-z0-9_-][A-Za-z0-9._-]*\\.svg$" .Values.badge.file) }}{{ fail "badge.file: a .svg file name" }}{{ end -}}
+{{- if eq .Values.workflow.executorServiceAccount.name .Values.workflow.serviceAccount.name }}{{ fail "workflow.executorServiceAccount.name must differ from workflow.serviceAccount.name: the pod account gets no API rights" }}{{ end -}}
 {{- if and .Values.eventSource.create (not .Values.eventSource.webhookSecret.name) }}{{ fail "eventSource.webhookSecret.name is required" }}{{ end -}}
 {{- $seen := dict -}}
 {{- range $i, $r := .Values.repos -}}

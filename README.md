@@ -16,7 +16,8 @@ chart or a Kustomize base; both ship the same objects.
 - Argo Workflows watching the install namespace. CI runs the end-to-end
   test on 4.1.6. The fan-out expression and `synchronization.mutexes` need
   a recent release: going by the upstream source, 3.6.14, 3.7.5 or 4.0 at
-  least. Older versions are untested.
+  least. Older versions are untested. The controller must be able to read
+  ServiceAccounts in the namespace; the stock install can.
 - Argo Events (CI runs 1.9.11) with a JetStream EventBus in that namespace,
   and a GitHub EventSource (the chart can create one). The older NATS
   Streaming bus rejects a Sensor with two dependencies on one event.
@@ -61,7 +62,7 @@ repos:
         timeout: 20m
         memory: 2Gi
 EOF
-helm upgrade --install argo-gh-checks oci://ghcr.io/sudovinh/charts/argo-gh-checks --version 0.2.0 \
+helm upgrade --install argo-gh-checks oci://ghcr.io/sudovinh/charts/argo-gh-checks --version 0.3.0 \
   -n ci -f my-values.yaml
 ```
 
@@ -85,7 +86,7 @@ Point a kustomization at it, patch your settings into the
 ```yaml
 namespace: ci
 resources:
-  - github.com/sudovinh/argo-gh-checks//manifests?ref=v0.2.0
+  - github.com/sudovinh/argo-gh-checks//manifests?ref=v0.3.0
   - sensor.yaml
 patches:
   - target: {kind: ConfigMap, name: argo-gh-checks-config}
@@ -110,11 +111,17 @@ compares renders with `tests/golden/`, and fails if `manifests/` or the
 version pins in the docs have drifted from the chart (`make manifests`
 regenerates the former).
 
-`make e2e` needs docker, openssl and curl as well. It creates a kind cluster, installs Argo
-Workflows, Argo Events and the chart, posts signed webhooks, and expects a
-full run to succeed against a stub GitHub API, a failing check to post
-`failure`, and fork PRs, other branches and bad signatures to start
-nothing.
+`make e2e` needs docker, openssl and curl as well. It creates a kind cluster,
+installs Argo Workflows, Argo Events and the chart, and posts signed
+webhooks. It expects:
+
+- a PR run and a push run to succeed against a stub GitHub API, the push run
+  with its after-success and badge steps
+- a failing check to post `failure`
+- code under test to find no Kubernetes token in its container
+- fork PRs, other branches and bad signatures to start nothing
+- a Workflow submitted to the Kustomize base alone, in a second namespace,
+  to succeed
 
 ## Docs
 

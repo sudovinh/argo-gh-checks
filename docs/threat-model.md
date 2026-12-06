@@ -42,7 +42,10 @@
   no repo code. The after-success pod mounts it and does run repo code, and
   only push triggers set an after-success command.
 - **Least RBAC.** The Sensor's account can create Workflows and read
-  WorkflowTemplates. Workflow pods can only write `workflowtaskresults`.
+  WorkflowTemplates. Workflow pods run as an account with no API rights
+  and mount no Kubernetes token. Argo's own containers in each pod use a
+  second account that can only write `workflowtaskresults`, and its token
+  is mounted into those containers alone.
 - **Non-root pods.** Every pod runs as a fixed non-root uid.
 
 ## Residual risks
@@ -50,12 +53,18 @@
 - **The ConfigMap decides where the token goes.** Whoever can edit
   `argo-gh-checks-config` can point status posts, and so the token, at any
   host, without being able to read the Secret. Guard it like the Secret.
-- **PR code holds a Kubernetes token.** Check pods run as the workflow
-  ServiceAccount, whose token the Argo executor needs, so PR code can
-  create and patch `workflowtaskresults` in the namespace. Whether that can
-  alter another run's result was not established. Giving the executor its
-  own ServiceAccount would close this; it is not done yet.
-- **PR code runs in your cluster.** Check pods have no token, but they run
+- **The executor token does not expire.** Kubernetes no longer makes token
+  Secrets for accounts, and Argo needs one to give its containers a
+  different identity from the pod's, so the chart creates a long-lived one.
+  It can create and patch `workflowtaskresults` in the namespace; whether
+  that can alter another run's result was not established. Anyone who can
+  read Secrets in the namespace, or create pods there, can use it. Code
+  under test does not mount it. One path to it was read from Argo's source
+  and not tested: with the controller's `archiveLogs` on, a check could
+  swap its log file for a link to the token and have it archived with the
+  logs. Rotation is in the runbook.
+- **PR code runs in your cluster.** Check containers hold no GitHub or
+  Kubernetes token, but they run
   arbitrary code from anyone who can push a branch, with the pod network.
   Apply a NetworkPolicy to the namespace if that network reaches anything
   sensitive. The chart ships none, since the right policy depends on the
