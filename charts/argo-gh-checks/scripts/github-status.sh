@@ -31,6 +31,11 @@ if [ -n "$WF_URL" ]; then
 else
   link=""
 fi
+# The token goes to this host, so it is config (the ConfigMap), never a
+# parameter. Unset = a ConfigMap from before the key existed.
+GITHUB_API_URL=${GITHUB_API_URL:-https://api.github.com}
+case "$GITHUB_API_URL" in https://*|http://*) ;; *) die "bad API url";; esac
+case "$GITHUB_API_URL" in *[!A-Za-z0-9./:_-]*) die "bad API url";; esac
 [ -s "$TOKEN_FILE" ] || die "no GitHub token at $TOKEN_FILE"
 tmp=${TMPDIR:-/tmp}
 umask 077
@@ -39,6 +44,6 @@ body=$(printf '{"state":"%s","context":"%s","description":"%s"%s}' \
   "$s" "$CONTEXT" "$DESCRIPTION" "$link")
 curl -sS --fail-with-body --retry 3 --connect-timeout 10 --max-time 60 -o "$tmp/out" \
   -H "@$tmp/auth" -H 'Accept: application/vnd.github+json' \
-  -d "$body" "https://api.github.com/repos/$REPO/statuses/$SHA" \
+  -d "$body" "${GITHUB_API_URL%/}/repos/$REPO/statuses/$SHA" \
   || { cat "$tmp/out" 2>/dev/null || true; echo; die "status post failed (token expired?)"; }
 echo "posted $CONTEXT=$s for $SHA"

@@ -110,7 +110,7 @@ run git-clone REPO=example-org/infra.tf SHA=$sha DEPTH=-1
 rejects "rejects depth -1" "bad depth"
 
 echo "github-status"
-st() { run github-status REPO=other-org/app SHA=$sha CONTEXT=ci/app DESCRIPTION= "$@"; }
+st() { run github-status GITHUB_API_URL=https://api.github.com REPO=other-org/app SHA=$sha CONTEXT=ci/app DESCRIPTION= "$@"; }
 st STATE=pending WF_URL=https://workflows.example.com/workflows/ci/app-pr-x
 ok "posts pending"
 eq "body with link" "$(jq -c . "$work/body")" \
@@ -130,10 +130,16 @@ st STATE=Failed WF_URL=
 eq "Failed -> failure" "$(jq -r .state "$work/body")" failure
 st STATE=Running WF_URL=
 rejects "rejects unknown state" "bad state"
-run github-status REPO=other-org/app SHA=$sha CONTEXT='ci"x' DESCRIPTION= STATE=pending WF_URL=
+run github-status GITHUB_API_URL=https://api.github.com REPO=other-org/app SHA=$sha CONTEXT='ci"x' DESCRIPTION= STATE=pending WF_URL=
 rejects "rejects context needing JSON escaping" "bad context"
 st STATE=pending WF_URL='https://x/"}'
 rejects "rejects odd workflow url" "bad workflow url"
+st STATE=pending WF_URL= GITHUB_API_URL=https://ghe.example.com/api/v3/
+logged "posts to a configured API, trailing slash trimmed" "https://ghe.example.com/api/v3/repos/other-org/app/statuses/$sha"
+st STATE=pending WF_URL= GITHUB_API_URL=
+logged "falls back to api.github.com when the key is missing" "https://api.github.com/repos/other-org/app/statuses/$sha"
+st STATE=pending WF_URL= GITHUB_API_URL='https://x/$(id)'
+rejects "rejects an API url with shell characters" "bad API url"
 st STATE=pending WF_URL= TOKEN_FILE="$work/empty-token"
 rejects "no token fails the step" "no GitHub token"
 st STATE=pending WF_URL= FAKE_CURL_RC=22

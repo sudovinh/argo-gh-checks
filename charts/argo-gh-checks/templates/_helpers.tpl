@@ -55,6 +55,8 @@ too much), so fail the render instead.
 {{- range $owners -}}
 {{- if not (regexMatch "^[A-Za-z0-9-]+$" .) }}{{ fail (printf "github.allowedOwners: bad owner %q" .) }}{{ end -}}
 {{- end -}}
+{{- if not (regexMatch "^https?://[A-Za-z0-9./:_-]+$" .Values.github.apiUrl) }}{{ fail "github.apiUrl: must be http(s):// with letters, digits and ./:_- only" }}{{ end -}}
+{{- if and (hasPrefix "http://" .Values.github.apiUrl) (not .Values.github.allowInsecureApiUrl) }}{{ fail "github.apiUrl: http:// would send the token in clear text; set github.allowInsecureApiUrl to allow it" }}{{ end -}}
 {{- if not (regexMatch "^[A-Za-z0-9 ./:_-]+$" .Values.statusContext) }}{{ fail "statusContext: use letters, digits, space and ./:_-" }}{{ end -}}
 {{- with .Values.workflowsUiBaseUrl -}}
 {{- if not (regexMatch "^https?://[A-Za-z0-9./:_-]+$" .) }}{{ fail "workflowsUiBaseUrl: must be http(s):// with letters, digits and ./:_- only" }}{{ end -}}

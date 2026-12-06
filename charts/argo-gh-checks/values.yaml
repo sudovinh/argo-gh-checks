@@ -4,9 +4,14 @@ namespace: ""
 
 github:
   # Owners whose repos the pipeline may clone, post statuses to and push
-  # to. The token is only ever sent to https://github.com/<owner>/. Empty =
+  # to. Git sends the token only to https://github.com/<owner>/. Empty =
   # the owners of `repos[]`. Every repo's owner must be listed.
   allowedOwners: []
+  # REST API that commit statuses are posted to, with the token. Git still
+  # clones from github.com.
+  apiUrl: https://api.github.com
+  # http:// sends the token in clear text. Only for a test stub.
+  allowInsecureApiUrl: false
   # Secret holding a GitHub token: a classic PAT with `repo` scope or a
   # fine-grained token with Contents read (write for badge/afterSuccess)
   # and Commit statuses write. Not created by the chart.

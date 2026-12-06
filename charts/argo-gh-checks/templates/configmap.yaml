@@ -11,6 +11,8 @@ metadata:
 data:
   # Space-separated GitHub owners the token may be sent to.
   allowedOwners: {{ include "agc.owners" . | quote }}
+  # Where commit statuses are posted, with the token.
+  githubApiUrl: {{ .Values.github.apiUrl | quote }}
   # Argo Workflows UI, no trailing slash. Empty = statuses carry no link.
   workflowsUiBaseUrl: {{ trimSuffix "/" .Values.workflowsUiBaseUrl | quote }}
   # Identity for commits the pipeline makes (the badge branch).

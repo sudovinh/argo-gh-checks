@@ -78,6 +78,12 @@ spec:
             value: "{{`{{inputs.parameters.context}}`}}"
           - name: DESCRIPTION
             value: "{{`{{inputs.parameters.description}}`}}"
+          - name: GITHUB_API_URL
+            valueFrom:
+              configMapKeyRef:
+                name: {{ .Values.configMapName }}
+                key: githubApiUrl
+                optional: true
           # Kubernetes expands $(UI_BASE_URL); with no base URL the value
           # starts with "/" and the script posts no link.
           - name: UI_BASE_URL
