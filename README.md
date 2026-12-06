@@ -72,7 +72,7 @@ Point a kustomization at it, patch your settings into the
 ```yaml
 namespace: ci
 resources:
-  - github.com/sudovinh/argo-gh-checks//manifests?ref=v0.1.0
+  - github.com/sudovinh/argo-gh-checks//manifests?ref=v0.1.1
   - sensor.yaml
 patches:
   - target: {kind: ConfigMap, name: argo-gh-checks-config}

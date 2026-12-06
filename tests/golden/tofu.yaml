@@ -10,7 +10,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.1.0
+    helm.sh/chart: argo-gh-checks-0.1.1
 ---
 # Source: argo-gh-checks/templates/rbac.yaml
 # Identity the workflow pods run as. The Argo executor (v3.4+) reports step
@@ -25,7 +25,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.1.0
+    helm.sh/chart: argo-gh-checks-0.1.1
 automountServiceAccountToken: true
 ---
 # Source: argo-gh-checks/templates/configmap.yaml
@@ -41,7 +41,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.1.0
+    helm.sh/chart: argo-gh-checks-0.1.1
 data:
   # Space-separated GitHub owners the token may be sent to.
   allowedOwners: "example-org"
@@ -62,7 +62,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.1.0
+    helm.sh/chart: argo-gh-checks-0.1.1
 rules:
   - apiGroups: [argoproj.io]
     resources: [workflows]
@@ -81,7 +81,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.1.0
+    helm.sh/chart: argo-gh-checks-0.1.1
 rules:
   - apiGroups: [argoproj.io]
     resources: [workflowtaskresults]
@@ -97,7 +97,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.1.0
+    helm.sh/chart: argo-gh-checks-0.1.1
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -117,7 +117,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.1.0
+    helm.sh/chart: argo-gh-checks-0.1.1
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -143,7 +143,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.1.0
+    helm.sh/chart: argo-gh-checks-0.1.1
 spec:
   template:
     serviceAccountName: argo-gh-checks-sensor
@@ -208,7 +208,7 @@ spec:
                   app.kubernetes.io/name: argo-gh-checks
                   app.kubernetes.io/instance: t
                   app.kubernetes.io/managed-by: Helm
-                  helm.sh/chart: argo-gh-checks-0.1.0
+                  helm.sh/chart: argo-gh-checks-0.1.1
               spec:
                 workflowTemplateRef:
                   name: repo-checks
@@ -258,7 +258,7 @@ spec:
                   app.kubernetes.io/name: argo-gh-checks
                   app.kubernetes.io/instance: t
                   app.kubernetes.io/managed-by: Helm
-                  helm.sh/chart: argo-gh-checks-0.1.0
+                  helm.sh/chart: argo-gh-checks-0.1.1
               spec:
                 workflowTemplateRef:
                   name: repo-checks
@@ -309,7 +309,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.1.0
+    helm.sh/chart: argo-gh-checks-0.1.1
 spec:
   templates:
     # Fetch one commit into /work/src. `depth` 0 = full history and tags.
@@ -832,7 +832,7 @@ metadata:
     app.kubernetes.io/name: argo-gh-checks
     app.kubernetes.io/instance: t
     app.kubernetes.io/managed-by: Helm
-    helm.sh/chart: argo-gh-checks-0.1.0
+    helm.sh/chart: argo-gh-checks-0.1.1
 spec:
   entrypoint: main
   onExit: exit-handler
