@@ -104,3 +104,6 @@ from the chart (`make manifests` regenerates it).
 ## License
 
 Apache-2.0
+
+This project is not affiliated with or endorsed by the Argo project. Argo is
+a registered trademark of The Linux Foundation.
