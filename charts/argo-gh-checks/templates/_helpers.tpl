@@ -47,7 +47,8 @@ pushBranches: {{ hasKey $e "pushBranches" | ternary $e.pushBranches (list "main"
 {{/*
 Render-time validation. Values are trusted config, but a typo here would
 otherwise surface as a confusing runtime failure (or a filter that matches
-too much), so fail the render instead.
+too much), so fail the render instead. values.schema.json covers types and
+unknown keys outside repos[]; formats and repos[] are checked here.
 */}}
 {{- define "agc.validate" -}}
 {{- $owners := splitList " " (include "agc.owners" .) | compact -}}

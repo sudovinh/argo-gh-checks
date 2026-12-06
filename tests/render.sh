@@ -157,6 +157,20 @@ refuses "mistyped check key" 'unknown key "timout"' --set 'repos[0].checks[0].ti
 refuses "numeric env value" "quoted string" --set 'repos[0].env[0].value=420'
 refuses "env value with a line break" "line break" --set-json 'repos[0].env=[{"name":"A","value":"a\nB=c"}]'
 refuses "env without a value" "quoted string" --set 'repos[0].env[0].value=null'
+refuses "mistyped top-level key" "workflowUiBaseUrl" --set workflowUiBaseUrl=https://x
+refuses "mistyped nested key" "apiURL" --set github.apiURL=https://x
+refuses "string where a number goes" "stepDeadlineSeconds" --set-string workflow.stepDeadlineSeconds=ten
+refuses "mistyped resources key" "limts" --set workflow.checkResources.limts.memory=1Gi
 refuses "EventSource without a secret" "webhookSecret.name is required" --set eventSource.create=true --set eventSource.webhookSecret.name=
+
+echo "schema"
+# A key dropped from values.yaml but left in the schema would go on being
+# accepted. `global` and `enabled` are for parent charts; repos[] is checked
+# in _helpers.tpl.
+schema_keys=$(jq -r '[paths(objects) | select(.[-2]? == "properties") | map(select(. != "properties")) | join(".")] | sort | .[]' "$chart/values.schema.json" \
+  | grep -vE '^(global|enabled)$|\.(requests|limits)$')
+values_keys=$(yq -o json "$chart/values.yaml" | jq -r '[paths | select(all(type == "string")) | join(".")] | sort | .[]' \
+  | grep -vE '\.(requests|limits)(\.|$)')
+eq "schema and values.yaml list the same keys" "$schema_keys" "$values_keys"
 
 finish
