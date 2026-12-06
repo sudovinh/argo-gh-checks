@@ -147,6 +147,14 @@ refuses "UI url with a quote" "workflowsUiBaseUrl" --set 'workflowsUiBaseUrl=htt
 refuses "reserved env name" "set by the chart" --set 'repos[0].env[0].name=COMMAND_B64'
 refuses "duplicate Sensor names" "used twice" --set 'repos[2].name=app'
 refuses "negative clone depth" "cloneDepth must be" --set 'repos[1].afterSuccess.cloneDepth=-1'
+refuses "badge branch that is also a push branch" "is the badge branch" --set badge.branch=main
+refuses "badge file with a path" "badge.file" --set badge.file=../x.svg
+refuses "mistyped repo key" 'unknown key "afterSucess"' --set 'repos[0].afterSucess.command=x'
+refuses "mistyped events key" 'unknown key "pushbranches"' --set 'repos[0].events.pushbranches[0]=main'
+refuses "mistyped check key" 'unknown key "timout"' --set 'repos[0].checks[0].timout=5m'
+refuses "numeric env value" "quoted string" --set 'repos[0].env[0].value=420'
+refuses "env value with a line break" "line break" --set-json 'repos[0].env=[{"name":"A","value":"a\nB=c"}]'
+refuses "env without a value" "quoted string" --set 'repos[0].env[0].value=null'
 refuses "EventSource without a secret" "webhookSecret.name is required" --set eventSource.create=true --set eventSource.webhookSecret.name=
 
 echo "neutral defaults"
