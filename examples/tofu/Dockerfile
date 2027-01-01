@@ -1,6 +1,6 @@
 # Tools image for examples/tofu/values.yaml: tofu, yq, yamllint, bash, git.
 # Runs as uid 1000 (the chart's workflow.runAsUser).
-FROM alpine:3.24.4
+FROM alpine:3.25.1
 
 ARG TARGETARCH
 ARG TOFU_VERSION=1.13.10
